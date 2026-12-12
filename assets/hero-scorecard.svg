@@ -25,7 +25,7 @@
 
   <!-- Header -->
   <text x="36" y="54" fill="url(#titleGrad)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif" font-size="31" font-weight="800" letter-spacing="-0.6">GLM-5.3-Flash NVFP4 on 2x DGX Spark (Hyperflare m10.1-vtd)</text>
-  <text x="36" y="84" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif" font-size="14.5">Zero-degradation NVFP4 target weights · 3D VTD Grammar-Aware DFlash2 (w=8) · RoCE 8k Pipelined Prefill · 4.84M Hot KV</text>
+  <text x="36" y="84" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif" font-size="14.5">Zero-degradation NVFP4 target weights · 3D VTD Grammar-Aware DFlash2 (w=8) · RoCE 8k Pipelined Prefill · Up to ~8M Hot KV</text>
 
   <!-- Live pill top-right -->
   <g transform="translate(1032,26)">

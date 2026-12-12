@@ -7,7 +7,7 @@
 [![Hardware](https://img.shields.io/badge/Hardware-2%C3%97%20DGX%20Spark%20%2F%20GB10%20SM121-0ea5e9?style=for-the-badge&logo=nvidia&logoColor=white)](#architecture--128-gib-memory-budget)
 [![Weights](https://img.shields.io/badge/Target%20Weights-100%25%20Unmodified%20NVFP4-10b981?style=for-the-badge)](#why-lossless-nvfp4--3d-vtd)
 [![Drafter](https://img.shields.io/badge/Speculation-MXFP8%20DFlash2%20w%3D8%20%2B%203D%20VTD-8b5cf6?style=for-the-badge)](#how-fast-is-it-in-practice)
-[![Context](https://img.shields.io/badge/Context-1M%20Window%20%C2%B7%204.84M%20Hot%20KV-06b6d4?style=for-the-badge)](#architecture--128-gib-memory-budget)
+[![Context](https://img.shields.io/badge/Context-1M%20Window%20%C2%B7%20~8M%20Hot%20KV%20%284.84M%20Capped%29-06b6d4?style=for-the-badge)](#architecture--128-gib-memory-budget)
 [![Status](https://img.shields.io/badge/Qualification-TP2%20Unqualified-f59e0b?style=for-the-badge)](#hardware--model-compatibility)
 [![License](https://img.shields.io/badge/License-Apache%202.0-334155?style=for-the-badge)](LICENSE)
 
