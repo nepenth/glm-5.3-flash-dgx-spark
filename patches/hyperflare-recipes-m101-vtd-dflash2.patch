@@ -1,0 +1,724 @@
+diff --git a/hyperflare_recipes/components/dflash2_preparation.py b/hyperflare_recipes/components/dflash2_preparation.py
+index c7ffa3a..6931704 100644
+--- a/hyperflare_recipes/components/dflash2_preparation.py
++++ b/hyperflare_recipes/components/dflash2_preparation.py
+@@ -36,7 +36,7 @@ class DFlash2Preparation:
+                  final_logit_softcapping=None, selector_softcap_mode="before_correction",
+                  valid_vocabulary=None, embedding_norm_weight=None,
+                  head_activation_mode="a16",
+-                 shortlist_top_k=None):
++                 shortlist_top_k=None, speculative_grammar=None):
+         width = verification_width if study_width is None else study_width
+         if type(width) is not int or not 1 <= width <= 16:
+             raise ValueError("DFlash2 verification capacity must be an integer in [1,16]")
+@@ -45,6 +45,7 @@ class DFlash2Preparation:
+         self.weights, self.tables, self.pool = weights, None, pool
+         self.requests, self.inputs, self.scratch = requests, inputs, scratch
+         self.completion, self.frame, self.sequence = completion, frame, sequence
++        self.speculative_grammar = speculative_grammar
+         self.session, self.workspace = session, workspace
+         self.collectives = dict(runtime=runtime, vocabulary_runtime=vocabulary_runtime, coordinator=coordinator)
+         self.gather_runtime = gather_runtime
+@@ -81,7 +82,8 @@ class DFlash2Preparation:
+             requests.capacity * block_size, device, block_size=block_size)
+ 
+     def round(self, batch, width, name, *, target_token_capacity=None):
+-        operation = PreparedDFlash2Round(self, batch, width, name,
++        round_cls = getattr(self, "_round_class", PreparedDFlash2Round)
++        operation = round_cls(self, batch, width, name,
+             target_token_capacity=target_token_capacity, forwards=self.forwards)
+         operation.prepare()
+         self.owners.append(operation)
+diff --git a/hyperflare_recipes/components/draft_sampling.py b/hyperflare_recipes/components/draft_sampling.py
+index c34d480..53e9286 100644
+--- a/hyperflare_recipes/components/draft_sampling.py
++++ b/hyperflare_recipes/components/draft_sampling.py
+@@ -22,6 +22,7 @@ import triton
+ import triton.language as tl
+ 
+ from hyperflare_recipes.components.grouped_convolution import _round
++from ignition.preparation.persistent import persistent_zeros
+ from hyperflare_recipes.components.speculation import PreparedSpeculativeDistributions
+ from .vocabulary_topk import _row_is_live
+ 
+@@ -219,13 +220,15 @@ def _apply_draft_grammar_mask(score, token, load_mask, safe, GrammarMask, Gramma
+     if tl.load(GrammarEnabled + safe) != 0:
+         if HAS_3D_GRAMMAR:
+             cnt = tl.load(GrammarMaskCount + safe)
+-            mask_active = (PREFIX < cnt) & (cnt <= GRAMMAR_ROWS)
++            count_valid = (cnt >= 1) & (cnt <= GRAMMAR_ROWS)
++            mask_active = count_valid & (PREFIX < cnt)
+             word = tl.load(
+                 GrammarMask + safe * mask_stride + PREFIX * mask_pos_stride + token // 32,
+                 mask=load_mask & mask_active,
+                 other=0,
+             )
+-            score = tl.where(((word >> (token % 32)) & 1) != 0, score, -float("inf"))
++            allowed = (((word >> (token % 32)) & 1) != 0) | (count_valid & ~mask_active)
++            score = tl.where(allowed, score, -float("inf"))
+         else:
+             word = tl.load(GrammarMask + safe * mask_stride + token // 32, mask=load_mask, other=0)
+             score = tl.where(((word >> (token % 32)) & 1) != 0, score, -float("inf"))
+@@ -542,10 +545,15 @@ class PreparedDraftDistribution(PreparedSpeculativeDistributions):
+ 
+     def __init__(self, logits, requests, slots, generations, live_rows, candidate_prefix_ids, *,
+                  seed, offset, sampled, prefix_offset=0, grammar_masks=None, grammar_mask_count=None,
+-                 workspace=None):
++                 apply_grammar=True, workspace=None):
+         super().__init__(logits, requests, slots, generations, live_rows, candidate_prefix_ids,
+-                         prefix_offset=prefix_offset, grammar_masks=grammar_masks,
+-                         grammar_mask_count=grammar_mask_count, workspace=workspace)
++                         prefix_offset=prefix_offset, grammar_masks=grammar_masks if apply_grammar else None,
++                         grammar_mask_count=grammar_mask_count if apply_grammar else None, workspace=workspace)
++        self.apply_grammar = bool(apply_grammar)
++        self._grammar_disabled = (
++            None if self.apply_grammar
++            else persistent_zeros((requests.capacity,), requests.grammar_enabled.dtype, logits.device)
++        )
+         if logits.shape[1] != 1:
+             raise ValueError("draft proposals cover one position")
+         # Fused scoring: per-block maxima of each row before the row reduction.
+@@ -635,8 +643,9 @@ class PreparedDraftDistribution(PreparedSpeculativeDistributions):
+         batch, _, vocab = self.logits.shape
+         blocks = self.block_max.shape[1]
+         has_3d = self.grammar_masks is not None
++        genabled = state.grammar_enabled if self.apply_grammar else self._grammar_disabled
+         gmask = self.grammar_masks if has_3d else state.grammar_mask
+-        gcount = self.grammar_mask_count if has_3d else state.grammar_enabled
++        gcount = self.grammar_mask_count if has_3d else genabled
+         g_row_stride = gmask.stride(0)
+         g_pos_stride = gmask.stride(1) if has_3d else 0
+         g_rows = gmask.shape[1] if has_3d else 0
+@@ -646,7 +655,7 @@ class PreparedDraftDistribution(PreparedSpeculativeDistributions):
+             self._shortlist_score_kernel = prepare_triton(_draft_shortlist_score_candidates, (
+                 self.source_shortlist_scores, shortlist_ids, state.histogram, self.candidates,
+                 self.slots, self.generations, self.live_rows, state.generation, state.status,
+-                state.top_k, state.parameters, gmask, state.grammar_enabled,
++                state.top_k, state.parameters, gmask, genabled,
+                 self.shortlist_candidates, self.maximum, self.valid, self.packed_top_k, self.packed_top_p,
+                 state.histogram.stride(0), g_row_stride, self.candidates.stride(0),
+                 self.source_shortlist_scores.stride(0), shortlist_ids.stride(0),
+@@ -664,7 +673,7 @@ class PreparedDraftDistribution(PreparedSpeculativeDistributions):
+             return
+         self._score_kernels = (
+             prepare_triton(_draft_scores, (self.logits, state.histogram, self.candidates, self.slots,
+-                state.parameters, gmask, state.grammar_enabled, self.scores, self.block_max,
++                state.parameters, gmask, genabled, self.scores, self.block_max,
+                 state.histogram.stride(0), g_row_stride, self.candidates.stride(0),
+                 gcount, g_pos_stride),
+                 (batch, blocks, 1), CAPACITY=state.capacity, V=vocab, PREFIX=self.prefix_offset, BLOCK=_SCORE_BLOCK,
+@@ -679,7 +688,7 @@ class PreparedDraftDistribution(PreparedSpeculativeDistributions):
+             bias = self.source_logits if self.source_bias is None else self.source_bias
+             self._candidate_kernels = (
+                 prepare_triton(_draft_score_candidates, (self.source_logits, bias, state.histogram,
+-                    self.candidates, self.slots, state.parameters, gmask, state.grammar_enabled,
++                    self.candidates, self.slots, state.parameters, gmask, genabled,
+                     state.top_k, self.probabilities, self.proposal_candidates, self.block_max,
+                     state.histogram.stride(0), g_row_stride, self.candidates.stride(0),
+                     self.source_logits.stride(0), bias.stride(0), gcount, g_pos_stride), (batch, blocks, 1),
+@@ -1225,7 +1234,7 @@ def can_fused_selector_draft_walk(
+     weights, features, unary, shortlist_ids, initial_pred,
+     requests, slots, generations, live_rows, seed, base_offset, block_state,
+     *, active=None, limits=None, compact: bool = False,
+-    post_softcap=None, valid_vocabulary=None,
++    grammar_enabled=None, post_softcap=None, valid_vocabulary=None,
+ ) -> bool:
+     if post_softcap is not None:
+         return False
+@@ -1256,6 +1265,8 @@ def can_fused_selector_draft_walk(
+         (seed, (batch,), (torch.int64,)),
+         (base_offset, (batch,), (torch.int64,)),
+     ]
++    if grammar_enabled is not None:
++        step_checks.append((grammar_enabled, (requests.capacity,), (torch.bool, torch.uint8, *int_t)))
+     if active is not None:
+         step_checks.extend([
+             (active, (batch,), (torch.bool,)),
+@@ -1273,6 +1284,7 @@ def fused_selector_draft_walk(
+     weights, features, unary, shortlist_ids, initial_pred,
+     requests, slots, generations, live_rows, seed, base_offset, block_state,
+     *, active=None, limits=None, compact: bool = False,
++    grammar_enabled=None,
+ ) -> None:
+     """Execute the full sequential selector-scoring and conditional sampling walk in one launch."""
+     from ignition.components.sampling import RUNNING
+@@ -1288,12 +1300,13 @@ def fused_selector_draft_walk(
+     if compact and not has_active_limits:
+         raise ValueError("compact fused selector draft walk requires active and limits tensors")
+     block_r, num_warps = _fused_walk_launch_config(rank_dim)
++    g_enabled = requests.grammar_enabled if grammar_enabled is None else grammar_enabled
+     torch.library.wrap_triton(_fused_selector_draft_walk)[(batch,)](
+         pred_w, succ_w, features, unary, shortlist_ids, initial_pred,
+         requests.histogram, slots, generations, live_rows,
+         requests.generation, requests.status, requests.top_k, requests.parameters,
+-        requests.grammar_mask, requests.grammar_enabled, seed, base_offset,
+-        active if has_active_limits else requests.grammar_enabled,
++        requests.grammar_mask, g_enabled, seed, base_offset,
++        active if has_active_limits else g_enabled,
+         limits if has_active_limits else slots,
+         block_state["support_ids"], block_state["support_probabilities"],
+         block_state["sampled"], block_state["valid"],
+diff --git a/hyperflare_recipes/components/parallel_draft.py b/hyperflare_recipes/components/parallel_draft.py
+index aae3dd7..69e3482 100644
+--- a/hyperflare_recipes/components/parallel_draft.py
++++ b/hyperflare_recipes/components/parallel_draft.py
+@@ -417,10 +417,13 @@ class PreparedParallelDraftRound:
+                 workspace=None,
+             )
+         else:
++            spec_grammar = getattr(o, "speculative_grammar", None)
++            grammar_kwargs = {} if spec_grammar is None else spec_grammar.target_kwargs()
+             target = PreparedSpeculativeDistributions(
+                 self.decoder.scratch.logits.view(b, w, -1), *args, self.drafts,
+                 token_limits=o.inputs.query_lengths[:b],
+-                workspace=None
++                workspace=None,
++                **grammar_kwargs,
+             )
+         head = getattr(getattr(o.weights, "draft", None), "markov_head", None)
+         from .markov_sampling import RowScaledFP8MarkovWeight
+@@ -588,6 +591,7 @@ class PreparedParallelDraftRound:
+             commit_logits = None
+             commit_logprobs = logprobs
+         else:
++            spec_grammar = getattr(o, "speculative_grammar", None)
+             verify = PreparedStochasticVerification(
+                 self.probabilities,
+                 self.drafts,
+@@ -597,6 +601,7 @@ class PreparedParallelDraftRound:
+                 draft_valid=self.valid,
+                 target_valid=target.valid,
+                 token_limits=o.inputs.query_lengths[:b],
++                grammar_mask_count=None if spec_grammar is None else spec_grammar.count,
+                 workspace=None,
+                 dummy=self.verification_dummy,
+             )
+diff --git a/hyperflare_recipes/components/speculative_grammar.py b/hyperflare_recipes/components/speculative_grammar.py
+index 2c5e1d2..f0deffb 100644
+--- a/hyperflare_recipes/components/speculative_grammar.py
++++ b/hyperflare_recipes/components/speculative_grammar.py
+@@ -2,7 +2,14 @@
+ # SPDX-FileCopyrightText: Copyright (c) 2026 Flare community contributors
+ # SPDX-License-Identifier: Apache-2.0
+ 
+-"""Per-position speculative grammar mask buffer container and bitmask helpers."""
++"""Per-position speculative grammar mask buffers and feature-detection helpers.
++
++Provides the device buffer container and runtime feature detection for optional
++per-position speculative grammar inputs (``SPECULATIVE_GRAMMAR_MASK`` and
++``SPECULATIVE_GRAMMAR_COUNT``). When host contract support is absent from
++``ignition``, recipes leave their buffers, graph signatures, and cache
++identities unchanged.
++"""
+ 
+ from __future__ import annotations
+ 
+@@ -10,6 +17,20 @@ from dataclasses import dataclass
+ 
+ import torch
+ 
++from ignition.preparation import contract as contract_lib
++from ignition.preparation import runtime_core_pb2 as default_proto
++
++SPECULATIVE_GRAMMAR_MASK_BUFFER = "speculative_grammar_mask"
++SPECULATIVE_GRAMMAR_COUNT_BUFFER = "speculative_grammar_count"
++
++
++def supports_speculative_grammar_masks() -> bool:
++    """Return whether ``ignition`` exposes both proto enums and speculative upload bindings."""
++    if not (hasattr(default_proto, "SPECULATIVE_GRAMMAR_MASK") and hasattr(default_proto, "SPECULATIVE_GRAMMAR_COUNT")):
++        return False
++    spec_inputs = contract_lib.text_inputs("speculative")
++    return SPECULATIVE_GRAMMAR_MASK_BUFFER in spec_inputs and SPECULATIVE_GRAMMAR_COUNT_BUFFER in spec_inputs
++
+ 
+ def grammar_mask_words(vocab_size: int) -> int:
+     """Return the number of 32-bit bitmask words required for ``vocab_size`` tokens."""
+@@ -24,7 +45,7 @@ class SpeculativeGrammarBuffers:
+ 
+     ``mask`` has shape ``[capacity, positions, ceil(vocab_size / 32)]`` (int32),
+     initialized to ``-1`` (all bits set). ``count`` has shape ``[capacity]`` (int32),
+-    initialized to ``0`` (fail-closed until valid per-slot counts are written).
++    initialized to ``0`` (fail-closed until the host writes per-slot valid counts).
+     Rows at ``position >= count[slot]`` are undefined when grammar is enabled and
+     must not be read by device kernels.
+     """
+@@ -47,6 +68,12 @@ class SpeculativeGrammarBuffers:
+     def positions(self) -> int:
+         return int(self.mask.shape[1])
+ 
++    def buffers(self) -> dict[str, torch.Tensor]:
++        return {
++            SPECULATIVE_GRAMMAR_MASK_BUFFER: self.mask,
++            SPECULATIVE_GRAMMAR_COUNT_BUFFER: self.count,
++        }
++
+     def target_kwargs(self) -> dict[str, torch.Tensor]:
+         return {
+             "grammar_masks": self.mask,
+diff --git a/hyperflare_recipes/recipes/glm53/bootstrap.py b/hyperflare_recipes/recipes/glm53/bootstrap.py
+index a6473c2..bc4f071 100644
+--- a/hyperflare_recipes/recipes/glm53/bootstrap.py
++++ b/hyperflare_recipes/recipes/glm53/bootstrap.py
+@@ -27,6 +27,10 @@ from ignition.components.capacity import (
+     request_capacity, serving_modes,
+ )
+ from hyperflare_recipes.components.parallel import TensorParallelShard
++from hyperflare_recipes.components.speculative_grammar import (
++    SpeculativeGrammarBuffers,
++    supports_speculative_grammar_masks,
++)
+ from ignition.components.sampling import AdmissionBuffers, DeviceRequestState
+ from ignition.components.state_transfer import StateCommands
+ from ignition.preparation.capture import capture_forwards
+@@ -589,7 +593,14 @@ def prepare_rank(snapshot: Path, config: PreparationConfig, *, rank, group, prog
+         commands = StateCommands.allocate(device, capacity=slots)
+         frame = torch.zeros(1, dtype=torch.int32, device=device)
+         sequence = torch.zeros(1, dtype=torch.int64, device=device)
+-        completion = CompletionOutputs.allocate((2, slots, VECTOR_TOKENS_FIELD + config.completion_token_capacity), device=device)
++        vtd_draft_tokens = bool(
++            has_dflash and supports_speculative_grammar_masks() and config.completion_token_capacity > 1
++        )
++        completion = CompletionOutputs.allocate(
++            (2, slots, VECTOR_TOKENS_FIELD + config.completion_token_capacity),
++            device=device,
++            draft_tokens=vtd_draft_tokens,
++        )
+         # One rank holds whole sums and vocabularies: it prepares no collectives.
+         coordinator = CollectivePreparation(group) if group is not None else None
+         ipc = None if core_storage is None else core_storage.peer_storage
+@@ -687,6 +698,22 @@ def prepare_rank(snapshot: Path, config: PreparationConfig, *, rank, group, prog
+             forward_namespace["draft_head_quantization"] = config.draft_head_quantization
+         if config.draft_projection_quantization is not None:
+             forward_namespace["draft_projection_quantization"] = config.draft_projection_quantization
++        _draft_online_mxfp8 = bool(
++            has_dflash and (config.online_mxfp8 or os.environ.get("FLARE_DFLASH2_ONLINE_MXFP8") == "1")
++        )
++        if _draft_online_mxfp8 and not config.online_mxfp8:
++            tuning_payload["draft_online_mxfp8"] = True
++            forward_namespace["draft_online_mxfp8"] = True
++        speculative_grammar = None
++        if config.mtp and supports_speculative_grammar_masks():
++            spec_positions = max((w for _, w in config.speculative_shapes), default=0)
++            if spec_positions > 0:
++                speculative_grammar = SpeculativeGrammarBuffers.allocate(
++                    config.request_capacity, spec_positions, requests.vocab_size, device
++                )
++                forward_namespace["speculative_grammar_masks"] = speculative_grammar.positions
++                if vtd_draft_tokens:
++                    forward_namespace["vtd_draft_tokens"] = "dflash2-v1"
+         tuning_identity = hashlib.sha256(json.dumps(tuning_payload, sort_keys=True).encode()).hexdigest()
+         identity = hashlib.sha256(json.dumps({**tuning_payload, **forward_namespace}, sort_keys=True).encode()).hexdigest()
+         session = RecordedPreparationSession(
+@@ -705,7 +732,8 @@ def prepare_rank(snapshot: Path, config: PreparationConfig, *, rank, group, prog
+         buffers = dict(inputs.buffers(), **commands.buffers(), **{
+             name: getattr(admission, name) for name in admission.__dataclass_fields__},
+             state_pool=pool.backing, memory_capacity=pool.memory_capacity, sampling_grammar_mask=requests.grammar_mask, sampling_grammar_enabled=requests.grammar_enabled, frame_index=frame,
+-            submission_sequence=sequence, **completion.buffers())
++            submission_sequence=sequence, **completion.buffers(),
++            **({} if speculative_grammar is None else speculative_grammar.buffers()))
+         tiered.register_buffers(buffers)
+         vision_state = vision_inputs = vision_prefill = vision_storage = None
+         vision_owners = []
+@@ -781,7 +809,8 @@ def prepare_rank(snapshot: Path, config: PreparationConfig, *, rank, group, prog
+                 coordinator=coordinator, verification_width=max(config.speculative_widths),
+                 gather_runtime=hidden_gather_collective, result_runtime=result_collective,
+                 shortlist_runtime=shortlist_gather_collective, context=context,
+-                shortlist_top_k=shortlist_top_k, examples=examples,
++                shortlist_top_k=shortlist_top_k, speculative_grammar=speculative_grammar,
++                examples=examples,
+             )
+ 
+     scoring = PromptScoring.allocate(config, device, buffers, frame=frame, group=group,
+@@ -893,7 +922,12 @@ def prepare_rank(snapshot: Path, config: PreparationConfig, *, rank, group, prog
+                     operation.prepare()
+                 else:
+                     operation = speculation.round(batch, width, name)
+-                add(name, operation, "speculative", batch, width, forward_inputs, enabled=True)
++                speculative_inputs = (
++                    (*forward_inputs, *speculative_grammar.buffers())
++                    if speculative_grammar is not None
++                    else forward_inputs
++                )
++                add(name, operation, "speculative", batch, width, speculative_inputs, enabled=True)
+ 
+         row_inputs = ("request_state_rows", "row_slot_ids", "row_generations", "live_rows")
+         for enabled in graph_modes:
+diff --git a/hyperflare_recipes/recipes/glm53/dflash.py b/hyperflare_recipes/recipes/glm53/dflash.py
+index 698d94f..9ed09f4 100644
+--- a/hyperflare_recipes/recipes/glm53/dflash.py
++++ b/hyperflare_recipes/recipes/glm53/dflash.py
+@@ -11,9 +11,24 @@ import torch
+ import triton
+ from torch.fx.experimental.proxy_tensor import get_proxy_mode
+ 
++from hyperflare_recipes.components.candidate_selector import PreparedCandidateSelector
+ from hyperflare_recipes.components.dflash2 import PreparedContext
+-from hyperflare_recipes.components.dflash2_preparation import DFlash2Preparation
++from hyperflare_recipes.components.dflash2_preparation import DFlash2Preparation, PreparedDFlash2Round
++from hyperflare_recipes.components.draft_sampling import (
++    DRAFT_CANDIDATES,
++    PreparedDraftBlockBroadcast,
++    PreparedDraftDistribution,
++    can_fused_selector_draft_walk,
++    fused_selector_draft_walk,
++)
++from hyperflare_recipes.components.paged_batch import Metadata, row_rotary_offsets
++from hyperflare_recipes.components.parallel_draft import (
++    DRAFT_RNG_DOMAIN,
++    DraftProposalState,
++    _draft_accepts_param,
++)
+ from hyperflare_recipes.components.recurrent import DeltaMetadata
++from ignition.preparation.persistent import persistent_zeros
+ 
+ from .dcp import ContextShards
+ from .indexer import IndexMetadata
+@@ -197,6 +212,312 @@ class PreparedGlmContextAbsorption:
+         self.context(auxiliary, lengths, capture)
+ 
+ 
++class PreparedVtdDFlash2Round(PreparedDFlash2Round):
++    """Verify-Then-Draft DFlash2 round with 3D speculative grammar masks and ABI6 completion_draft_tokens."""
++
++    def __init__(self, owner, batch, width, name, *, target_token_capacity=None, forwards=None):
++        super().__init__(
++            owner, batch, width, name,
++            target_token_capacity=target_token_capacity,
++            forwards=forwards,
++            generate_proposals=False,
++        )
++        o, b = owner, batch
++        self.draft_k = o.max_draft_tokens
++        if not 1 <= self.draft_k <= o.block_size - o.logit_offset:
++            raise ValueError(f"VTD DFlash2 draft_k={self.draft_k} exceeds block_size={o.block_size} - logit_offset={o.logit_offset}")
++        forwards = o.forwards if forwards is None else forwards
++        block = o.block_size
++        draft_extra = {}
++        if _draft_accepts_param(forwards.draft, "logit_slice"):
++            draft_extra["logit_slice"] = (o.logit_offset, o.logit_offset + self.draft_k)
++        self.vtd_draft = forwards.draft(
++            o.weights,
++            o.draft_scratch.rows(b * block, b * block),
++            self.draft_metadata,
++            o.pool,
++            session=o.session,
++            name=name + ".draft",
++            workspace=o.workspace,
++            **o.collectives,
++            **draft_extra,
++        )
++        self.vtd_selector = getattr(self.vtd_draft, "selector", None)
++        self.vtd_shortlisted_selector = (
++            self.vtd_selector
++            if callable(getattr(self.vtd_selector, "prepare_shortlists", None))
++            else None
++        )
++        self._grammar_disabled = None
++        self.vtd_proposals = ()
++        self.vtd_proposal_block = None
++
++    def prepare(self):
++        if self.operations is not None:
++            return
++        super().prepare()
++        o, b, k = self.owner, self.batch, self.draft_k
++        device = o.requests.histogram.device
++        self._grammar_disabled = persistent_zeros(
++            (o.requests.capacity,), o.requests.grammar_enabled.dtype, device
++        )
++        args = (o.requests, o.inputs.row_slot_ids[:b], o.inputs.row_generations[:b], o.inputs.live_rows)
++        logits_ex = torch.zeros((b, 1, o.requests.vocab_size), dtype=torch.float32, device=device)
++        drafts_ex = torch.zeros((b, k), dtype=torch.int64, device=device)
++        valid_ex = torch.zeros((b, k), dtype=torch.bool, device=device)
++        seed_ex = torch.zeros(b, dtype=torch.int64, device=device)
++        offset_ex = torch.zeros(b, dtype=torch.int64, device=device)
++        sampled_ex = torch.zeros(b, dtype=torch.int64, device=device)
++
++        proposals = tuple(
++            PreparedDraftDistribution(
++                logits_ex, *args, drafts_ex, prefix_offset=i,
++                seed=seed_ex, offset=offset_ex, sampled=sampled_ex,
++                apply_grammar=False, workspace=None,
++            )
++            for i in range(k)
++        )
++        direct_shortlist = (
++            self.vtd_shortlisted_selector is not None
++            and self.vtd_shortlisted_selector.top_k <= DRAFT_CANDIDATES
++            and callable(getattr(self.vtd_shortlisted_selector, "score_shortlist", None))
++        )
++        pre_sliced = bool(getattr(self.vtd_draft, "logit_pre_sliced", False))
++        draft_logits_ex = shortlist_ex = shortlist_scores_ex = None
++        if getattr(self.vtd_draft, "shortlist_output", False):
++            if not direct_shortlist:
++                raise ValueError("shortlist-only draft output requires direct shortlist proposal scoring")
++        else:
++            draft_logits_ex = torch.empty(
++                self.vtd_draft.logit_shape, dtype=self.vtd_draft.logit_dtype, device=device
++            )
++        if self.vtd_shortlisted_selector is not None:
++            shortlist_positions = k if pre_sliced else o.block_size
++            shortlist_ex = torch.empty(
++                (b, shortlist_positions, self.vtd_shortlisted_selector.top_k),
++                dtype=torch.int64, device=device,
++            )
++            if direct_shortlist:
++                shortlist_scores_ex = torch.empty(
++                    (b, self.vtd_shortlisted_selector.top_k), dtype=torch.float32, device=device
++                )
++        for index, proposal in enumerate(proposals):
++            step_index = index if pre_sliced else index + o.logit_offset
++            if direct_shortlist:
++                proposal.bind_shortlist_scores(shortlist_scores_ex, shortlist_ex[:, step_index])
++            elif self.vtd_shortlisted_selector is not None and self.vtd_shortlisted_selector.top_k <= DRAFT_CANDIDATES:
++                proposal.bind_shortlist(shortlist_ex[:, step_index])
++            elif self.vtd_selector is None:
++                if pre_sliced:
++                    proposal.bind_logits(draft_logits_ex.view(b, k, -1)[:, index])
++                else:
++                    proposal.bind_logits(draft_logits_ex.view(b, o.block_size, -1)[:, index + o.logit_offset])
++            proposal.prepare()
++        runtime = getattr(o, "result_runtime", None)
++        if runtime is None:
++            runtime = o.collectives["vocabulary_runtime"]
++        self.vtd_proposal_block = PreparedDraftBlockBroadcast(
++            proposals, drafts_ex, None, valid_ex, sampled_ex,
++            runtime=runtime, session=o.session, coordinator=o.collectives["coordinator"],
++            name=self.name + ".vtd_proposal_block",
++            write_dense=False, support_width=DRAFT_CANDIDATES, compact=False,
++        )
++        self.vtd_draft.release_outputs()
++        for proposal in proposals:
++            proposal.functional(session=o.session)
++        self.vtd_proposals = proposals
++
++    def __call__(self):
++        o, b, w, k = self.owner, self.batch, self.width, self.draft_k
++        device = o.requests.histogram.device
++
++        # --- VTD Phase A: Verify cached drafts from Round N-1 (or 1 token on w==1 / cold miss) ---
++        validation_input, present = self.validator.validate()
++        validated = self.validator.begin(self.validation(validation_input), present=present)
++        active = validated.lengths > 0
++        offsets = row_rotary_offsets(validated)
++        slots = o.inputs.row_slot_ids[:b].long()
++        safe = slots.clamp(0, o.requests.capacity - 1)
++        before = o.requests.consumed_tokens[safe]
++        gen = o.requests.generation[safe]
++        limits = torch.where(active, o.inputs.query_lengths[:b], 0)
++        pending = o.requests.pending_token[safe]
++        candidates = torch.zeros((b, w), dtype=torch.int64, device=device)
++        candidates[:, 0].copy_(pending)
++
++        if w > 1:
++            cache_hit = (
++                active
++                & (o.vtd_generation[safe] == gen)
++                & (o.vtd_position[safe] == before)
++            )
++            cached_count = torch.where(cache_hit, o.vtd_count[safe], 0).to(torch.int32)
++            eff_limits = torch.where(active, torch.minimum(limits, 1 + cached_count), limits).to(torch.int32)
++            col_idx = torch.arange(w - 1, device=device)
++            valid = o.vtd_valid[safe, :w - 1] & cache_hit[:, None] & (col_idx[None, :] < (eff_limits - 1)[:, None])
++            drafts = torch.where(valid, o.vtd_drafts[safe, :w - 1].clamp(0, o.requests.vocab_size - 1), 0)
++            probabilities = torch.zeros((b, w - 1, o.requests.vocab_size), dtype=torch.float32, device=device)
++            probabilities.scatter_(2, o.vtd_support_ids[safe, :w - 1], o.vtd_support_probs[safe, :w - 1])
++            candidates[:, 1:].copy_(drafts)
++        else:
++            eff_limits = limits.to(torch.int32)
++            drafts = torch.zeros((b, 0), dtype=torch.int64, device=device)
++            probabilities = torch.zeros((b, 0, o.requests.vocab_size), dtype=torch.float32, device=device)
++            valid = torch.zeros((b, 0), dtype=torch.bool, device=device)
++
++        proposal_state = DraftProposalState(
++            before, active, candidates, drafts, valid,
++            torch.zeros(b, dtype=torch.int64, device=device),
++            None, None, offsets, None,
++        )
++        _, _, committed = self.verify(
++            probabilities=probabilities,
++            proposal=proposal_state,
++            token_limits=eff_limits,
++        )
++
++        # --- VTD Phase B: Draft next-round proposals unmasked & publish completion_draft_tokens ---
++        frame_records = o.completion.records.index_select(0, o.frame.long())[0]
++        frame_status = frame_records[:, 5]
++        new_before = o.requests.consumed_tokens[safe]
++        new_pending = o.requests.pending_token[safe]
++        new_gen = o.requests.generation[safe]
++        continuing = active & (committed.emitted_count > 0) & (frame_status[safe] == 1)
++
++        block = o.block_size
++        draft_inputs = torch.full((b, block), o.weights.config.draft.noise_token, dtype=torch.int64, device=device)
++        draft_inputs[:, 0].copy_(torch.where(continuing, new_pending, 0))
++        draft_lengths = continuing.int() * block
++        states = o.inputs.request_state_rows[safe, 0]
++        draft_metadata = Metadata.pack(
++            new_before, draft_lengths, states,
++            o.inputs.page_tables[safe], draft_inputs, o.inputs.live_rows,
++            token_capacity=b * block, sample_count=b * block, rotary_offset=offsets,
++        )
++        result = self.vtd_draft(draft_metadata)
++        draft_output, selector_features = result[:2]
++        unary = shortlist_ids = draft_logits = None
++        if getattr(self.vtd_draft, "shortlist_output", False):
++            unary, shortlist_ids = draft_output
++        else:
++            draft_logits = draft_output.view(b, -1, draft_output.shape[-1])
++            if self.vtd_shortlisted_selector is not None:
++                unary, shortlist_ids = self.vtd_shortlisted_selector.prepare_shortlists(
++                    draft_logits, features=selector_features
++                )
++
++        base_offset = torch.where(o.generation[safe] == new_gen, o.offset[safe], 0)
++        seed = o.requests.seed.view(torch.int64)[safe] ^ DRAFT_RNG_DOMAIN
++        markov_token = torch.where(continuing, new_pending, 0)
++        next_drafts = torch.zeros((b, k), dtype=torch.int64, device=device)
++        next_valid = torch.zeros((b, k), dtype=torch.bool, device=device)
++        sampled = torch.zeros(b, dtype=torch.int64, device=device)
++        block_state = self.vtd_proposal_block.begin(device)
++        pre_sliced = bool(getattr(self.vtd_draft, "logit_pre_sliced", False))
++        selector_pre_sliced = bool(getattr(self.vtd_draft, "selector_pre_sliced", False))
++        fused_walk = (
++            bool(self.vtd_proposals)
++            and type(self.vtd_shortlisted_selector) is PreparedCandidateSelector
++            and unary is not None and shortlist_ids is not None and selector_features is not None
++            and all(getattr(sampler, "has_shortlist_scores", False) for sampler in self.vtd_proposals)
++        )
++        if fused_walk:
++            sl = slice(None) if selector_pre_sliced else slice(o.logit_offset, o.logit_offset + k)
++            step_features = selector_features[:, sl]
++            step_unary = unary[:, sl]
++            step_ids = shortlist_ids[:, sl]
++            walk_args = (
++                self.vtd_shortlisted_selector.weights, step_features, step_unary, step_ids, markov_token,
++                o.requests, o.inputs.row_slot_ids[:b], o.inputs.row_generations[:b],
++                o.inputs.live_rows, seed, base_offset, block_state,
++            )
++            fused_walk = can_fused_selector_draft_walk(
++                *walk_args,
++                grammar_enabled=self._grammar_disabled,
++                post_softcap=self.vtd_shortlisted_selector.post_softcap,
++                valid_vocabulary=self.vtd_shortlisted_selector.valid_vocabulary,
++            )
++        if fused_walk:
++            fused_selector_draft_walk(*walk_args, grammar_enabled=self._grammar_disabled)
++        else:
++            for i, sampler in enumerate(self.vtd_proposals):
++                position = i + o.logit_offset
++                step_position = i if selector_pre_sliced else position
++                shortlist_scores = None
++                source_logits = None if draft_logits is None else draft_logits[:, i if pre_sliced else position]
++                if getattr(sampler, "has_shortlist_scores", False):
++                    proposal_logits = None
++                    shortlist_scores = self.vtd_shortlisted_selector.score_shortlist(
++                        markov_token, step_position, selector_features, unary, shortlist_ids
++                    )
++                elif sampler.has_source_logits:
++                    proposal_logits = torch.empty((b, 1, o.requests.vocab_size), dtype=torch.float32, device=device)
++                else:
++                    proposal_logits = source_logits.float()
++                    if self.vtd_shortlisted_selector is not None:
++                        proposal_logits = self.vtd_shortlisted_selector.apply_shortlist(
++                            proposal_logits, markov_token, step_position, selector_features, unary, shortlist_ids
++                        )
++                    elif self.vtd_selector is not None:
++                        proposal_logits = self.vtd_selector.apply(
++                            proposal_logits, markov_token, step_position, selector_features
++                        )
++                    proposal_logits = proposal_logits.contiguous().view(b, 1, -1)
++                scratch = {
++                    name: torch.empty(shape, dtype=dtype, device=device)
++                    for name, (shape, dtype) in sampler.layout.items()
++                }
++                scratch["support_ids"] = block_state["support_ids"][i]
++                scratch["support_probabilities"] = block_state["support_probabilities"][i]
++                sampler.run(
++                    scratch, proposal_logits,
++                    source_logits=source_logits if sampler.has_source_logits else None,
++                    shortlist_ids=None if shortlist_ids is None else shortlist_ids[:, step_position],
++                    candidates=next_drafts, seed=seed, offset=base_offset + 4 * i, sampled=sampled,
++                    **({"shortlist_scores": shortlist_scores} if shortlist_scores is not None else {}),
++                )
++                next_drafts[:, i].copy_(sampled)
++                self.vtd_proposal_block.retain(block_state, i, scratch, sampled)
++                markov_token = sampled.clone()
++
++        draft_limits = torch.full((b,), k + 1, dtype=torch.int32, device=device)
++        self.vtd_proposal_block.finish(
++            block_state, next_drafts, None, next_valid, sampled, continuing, draft_limits, write_dense=False
++        )
++        raw_support_ids = block_state["support_ids"].permute(1, 0, 2)
++        raw_support_probs = block_state["support_probabilities"].permute(1, 0, 2)
++
++        slot_ids = torch.arange(o.requests.capacity, device=device)
++        match_cont = continuing[None, :] & (slots[None, :] == slot_ids[:, None])
++        matched_cont = match_cont.any(1)
++        base_cont = torch.where(match_cont, base_offset[None, :], 0).sum(1)
++        o.offset.copy_(torch.where(matched_cont, base_cont + 4 * k, o.offset))
++        o.generation.copy_(torch.where(matched_cont, o.requests.generation, o.generation))
++
++        cum_valid = next_valid.to(torch.int64).cumprod(dim=1).bool()
++        full_count = cum_valid.sum(dim=1).to(torch.int32)
++        out_drafts = torch.where(cum_valid, next_drafts, -1)
++
++        owners = torch.full((o.requests.capacity + 1,), -1, dtype=torch.int64, device=device)
++        row_idx = torch.arange(b, device=device)
++        owners.scatter_(0, torch.where(active, safe, o.requests.capacity), row_idx)
++        owner = owners[:o.requests.capacity]
++        owned = owner >= 0
++        src = owner.clamp_min(0)
++        slot_continuing = owned & (frame_status == 1) & continuing[src]
++
++        o.vtd_drafts.copy_(torch.where(slot_continuing[:, None], out_drafts[src], torch.where(owned[:, None], -1, o.vtd_drafts)))
++        o.vtd_support_ids.copy_(torch.where(slot_continuing[:, None, None], raw_support_ids[src], o.vtd_support_ids))
++        o.vtd_support_probs.copy_(torch.where(slot_continuing[:, None, None], raw_support_probs[src], o.vtd_support_probs))
++        o.vtd_valid.copy_(torch.where(slot_continuing[:, None], cum_valid[src], torch.where(owned[:, None], False, o.vtd_valid)))
++        o.vtd_count.copy_(torch.where(slot_continuing, full_count[src], torch.where(owned, 0, o.vtd_count)))
++        o.vtd_generation.copy_(torch.where(slot_continuing, new_gen[src], torch.where(owned, -1, o.vtd_generation)))
++        o.vtd_position.copy_(torch.where(slot_continuing, new_before[src], torch.where(owned, -1, o.vtd_position)))
++
++        frame_drafts = torch.where(slot_continuing[:, None], out_drafts[src], -1)
++        o.completion.draft_tokens.index_copy_(0, o.frame.long(), frame_drafts.unsqueeze(0))
++
++
+ class SpeculativePreparation(DFlash2Preparation):
+     """DFlash2 speculative preparation for GLM-5.3-Flash with KDA commit and DCP support."""
+ 
+@@ -205,7 +526,7 @@ class SpeculativePreparation(DFlash2Preparation):
+                  draft_head=None, runtime=None, vocabulary_runtime=None, coordinator=None,
+                  verification_width=8, gather_runtime=None, result_runtime=None, shortlist_runtime=None,
+                  context=None, block_proposal_broadcast=True, shortlist_only=True, shortlist_top_k=None,
+-                 examples=None):
++                 speculative_grammar=None, examples=None):
+         self.target_weights = weights
+         self.max_cache_pages, self.context = max_cache_pages, context
+         self.shards = ContextShards() if context is None else context.shards
+@@ -244,9 +565,24 @@ class SpeculativePreparation(DFlash2Preparation):
+             block_size=draft_config.block_size, gather_runtime=gather_runtime,
+             result_runtime=result_runtime, shortlist_runtime=shortlist_runtime,
+             block_proposal_broadcast=block_proposal_broadcast, shortlist_only=shortlist_only,
+-            shortlist_top_k=shortlist_top_k,
++            shortlist_top_k=shortlist_top_k, speculative_grammar=speculative_grammar,
+             examples=examples,
+         )
++        self.vtd_enabled = getattr(completion, "draft_tokens", None) is not None
++        self.max_draft_tokens = int(completion.draft_tokens.shape[-1]) if self.vtd_enabled else 0
++        if self.vtd_enabled:
++            cap, kmax = requests.capacity, self.max_draft_tokens
++            self.vtd_drafts = torch.full((cap, kmax), -1, dtype=torch.int64, device=device)
++            self.vtd_support_ids = torch.zeros((cap, kmax, DRAFT_CANDIDATES), dtype=torch.int64, device=device)
++            self.vtd_support_probs = torch.zeros((cap, kmax, DRAFT_CANDIDATES), dtype=torch.float32, device=device)
++            self.vtd_valid = torch.zeros((cap, kmax), dtype=torch.bool, device=device)
++            self.vtd_count = torch.zeros(cap, dtype=torch.int32, device=device)
++            self.vtd_generation = torch.full((cap,), -1, dtype=torch.int64, device=device)
++            self.vtd_position = torch.full((cap,), -1, dtype=torch.int64, device=device)
++            self._round_class = PreparedVtdDFlash2Round
++        else:
++            self.vtd_drafts = self.vtd_support_ids = self.vtd_support_probs = self.vtd_valid = None
++            self.vtd_count = self.vtd_generation = self.vtd_position = None
+ 
+     def records(self):
+         device = self.pool.backing.device
