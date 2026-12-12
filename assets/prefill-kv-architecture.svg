@@ -35,7 +35,7 @@
 
   <rect x="52" y="234" width="430" height="74" rx="8" fill="#0d1522" stroke="#10b981" stroke-opacity="0.5"/>
   <text x="64" y="255" fill="#34d399" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="700">Hot Paged GPU KV + 50 GiB ZKV1 NVMe Prefix Cache</text>
-  <text x="64" y="274" fill="#e2e8f0" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">14.3 GiB Hot GPU KV (4.84M tokens · 137 snapshot slots)</text>
+  <text x="64" y="274" fill="#e2e8f0" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">14.3 GiB (-14G cap: 4.84M tok · ~8M dedicated)</text>
   <text x="64" y="293" fill="#94a3b8" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">Lossless CPU KV compression · 90s graceful drain · 205ms 64k hit</text>
 
   <!-- Interconnect Bridge -->
@@ -88,8 +88,8 @@
   <rect x="1045" y="390" width="103" height="34" rx="6" fill="#334155"/>
   <text x="1096" y="411.5" text-anchor="middle" fill="#cbd5e1" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">OS/Free 16G</text>
 
-  <text x="52" y="454" fill="#94a3b8" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5">
-    <tspan fill="#34d399" font-weight="700">TIP:</tspan>
-    <tspan dx="6">Start flare-rank1 before co-hosted services so --memory-limit -14G allocates the full 14.3 GiB / 4.84M hot KV pool (~3.17x vs simultaneous startup).</tspan>
+  <text x="52" y="454" fill="#94a3b8" font-family="'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">
+    <tspan fill="#34d399" font-weight="700">NOTE:</tspan>
+    <tspan dx="6">--memory-limit -14G intentionally caps hot KV at 4.84M (14.3G) for co-hosted voice; dedicated LLM nodes (-4G to -7G) unlock ~7.2M-8.2M hot KV (~338k tok/GiB).</tspan>
   </text>
 </svg>

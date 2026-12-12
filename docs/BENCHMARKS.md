@@ -9,7 +9,7 @@ All performance and quality numbers in this repository were measured on a **2× 
 - **Isolation:** Every candidate build was evaluated on an isolated `127.0.0.1:8011` candidate serve with production traffic paused so zero background requests or thermal drift polluted timings.
 - **Sampling:** Greedy decoding (`temperature=0.0`, `FLARE_ALLOW_GREEDY=1`) with think-off enforced via `templates/glm53-thinkoff-marked.jinja` for speed/JSON/KL suites, and workload-appropriate reasoning (`off` / `low` / `default`) for quality lanes.
 - **Clocks & Thermals:** Both GB10 GPUs held steady at `2,093 MHz` (~30 W mean draw per node, `0` hardware/thermal throttle events).
-- **Live Production KV Budget (`--memory-limit -14G`):** `14.3 GiB` hot paged GPU KV (`4,837,376` tokens, `137` snapshot slots) + `50.0 GiB` persistent ZKV1 NVMe prefix cache (`239/239` records cleanly restored across restarts).
+- **Live Production KV Budget (Intentionally Capped with `--memory-limit -14G`):** `14.3 GiB` hot paged GPU KV (`4,837,376` tokens, `137` snapshot slots — `~338k tok/GiB`) intentionally constrained so Node 1 can co-host a ~4.4 GiB local voice stack (`TTS/STT`) with `7.2+ GiB` free OS RAM, plus `50.0 GiB` persistent ZKV1 NVMe prefix cache (`239/239` records cleanly restored across restarts). Dedicated 2× Spark LLM clusters relaxing `--memory-limit` to `-7G` / `-4G` scale to **`~7.2M–8.2M` hot GPU KV tokens** (`~21–24 GiB`), consistent with `7.39M` measured unconstrained on `m6.1`.
 
 ---
 

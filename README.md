@@ -61,7 +61,7 @@ Most speculative-decoding setups **collapse to single-token decode (~25 tok/s)**
 | **Primary Model** | [`DevelopingDad/GLM-5.3-Flash-FP4-Local-Abliterated`](https://huggingface.co/DevelopingDad/GLM-5.3-Flash-FP4-Local-Abliterated) (**100% unmodified NVFP4 target weights**) |
 | **Drop-In Stock Model** | [`nvidia/GLM-5.3-Flash-FP4-Local`](https://huggingface.co/nvidia/GLM-5.3-Flash-FP4-Local) (identical NVFP4 tensor layout, DFlash2 drafter, and chat template — swap `MODEL_DIR` & `REPO_ID` in [`scripts/export-core.sh`](scripts/export-core.sh)) |
 | **Runtime Storage** | **Zero NFS at runtime** — exported core + 50 GiB ZKV1 persistent prefix cache live on local NVMe on both nodes (`38.8–40.7 s` cold `systemd` boot) |
-| **Co-Hosted Headroom** | Runs with `--memory-limit -14G` so Node 1 can co-host a ~4.4 GiB local voice stack (`TTS/STT`) while keeping **`14.3 GiB` / `4.84M` hot GPU KV tokens** and **`7.2+ GiB` free OS RAM** |
+| **Co-Hosted Headroom** | Production systemd units intentionally cap KV with `--memory-limit -14G` so Node 1 can co-host a ~4.4 GiB local voice stack (`TTS/STT`) while keeping **`14.3 GiB` / `4.84M` hot GPU KV tokens** and **`7.2+ GiB` free OS RAM**. On a **dedicated** 2× Spark LLM cluster (`--memory-limit -4G` to `-7G`), the same config scales to **`~7.2M–8.2M` hot GPU KV tokens (`~21–24 GiB`)** at GLM-5.3's measured `~338k tok/GiB` (matching the `7.39M` measured unconstrained on `m6.1`) |
 
 ---
 
@@ -120,8 +120,13 @@ See [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) for full lane breakdowns and how 
    - Fixes the chat-template think-off leak where `thinking: false` / `enable_thinking: false` previously emitted stray reasoning tokens or glued CoT prose ahead of `json_object` responses (`8/8` wire-level `reasoning_tokens == 0`).
 5. **50 GiB Lossless ZKV1 Persistent NVMe Prefix Cache + O(1) Drain Memo (`#766`)**:
    - Survives restarts with `90s` graceful drain (`--prefix-cache-drain-on-shutdown=90s`), `205.3 ms` warm 64k prefix hits, and **zero runtime NFS dependency**.
-6. **Startup-Ordering Tip for Co-Hosted Workloads:**
-   - Start `flare-rank1.service` *before* co-hosted GPU/RAM services on Node 1 so `--memory-limit -14G` claims the full **`14.3 GiB` (`4,837,376` hot KV tokens / `137` snapshot slots)** instead of shrinking to ~4.5 GiB under simultaneous startup (`~3.17×` more hot KV capacity).
+6. **Hot KV Sizing (`--memory-limit`) & Co-Hosting Headroom:**
+   - Our `4.84M` (`14.3 GiB` / `137` snapshot slots) production figure is **intentionally constrained** by `--memory-limit -14G` to reserve room on Node 1 for a co-hosted ~4.4 GiB voice stack (`TTS/STT`) plus `7.2+ GiB` OS headroom.
+   - Because GLM-5.3's compressed KV uses only **`~3.10 KB/token` (`~338k tokens/GiB`)**, relaxing `--memory-limit` on a **dedicated** 2× Spark LLM cluster unlocks substantially more hot GPU KV before even touching the `50 GiB` NVMe ZKV1 cache:
+     - **`--memory-limit -14G` (co-hosted production, measured):** `14.3 GiB` → **`4.84M` hot GPU KV tokens** (`137` slots)
+     - **`--memory-limit -7G` (dedicated conservative, projected from `338k tok/GiB`):** `~21.3 GiB` → **`~7.2M` hot GPU KV tokens**
+     - **`--memory-limit -4G` (dedicated max, projected; `7.39M` measured unconstrained on `m6.1`):** `~24.3 GiB` → **`~8.2M` hot GPU KV tokens**
+   - **Startup-ordering tip (co-hosted):** Start `flare-rank1.service` *before* co-hosted GPU/RAM services on Node 1 so `--memory-limit -14G` claims the full **`14.3 GiB` (`4.84M` tokens)** instead of shrinking to ~4.5 GiB under simultaneous startup (`~3.17×` more hot KV capacity).
 
 ---
 
@@ -137,7 +142,7 @@ Aggressive 2–3 bit mixed quantizations and EXL3 recipes can post impressive he
 
 1. **Zero Quantization Degradation:** Target weights stay **100% unmodified NVFP4** (`25/25` `100%` KL top-1 parity — no long-CoT lexical drift).
 2. **Real Structured-Output Speed:** **76.59 tok/s** under strict `json_object` grammars and **79.92 tok/s** on 4-stream 8k coding — where real agent loops actually spend their wall clock.
-3. **Massive Prefix & Concurrency Headroom:** **`4.84M` hot GPU KV tokens + `50 GiB` persistent ZKV1 NVMe prefix cache** (`205 ms` 64k warm hits) and **`129.6 ms` mixed-load ITL p95** under concurrent 34k cold prefills.
+3. **Massive Prefix & Concurrency Headroom:** **`4.84M` hot GPU KV tokens** even when intentionally capped at `--memory-limit -14G` for co-hosted services (**`~7.2M–8.2M` hot GPU KV** on dedicated LLM clusters) + **`50 GiB` persistent ZKV1 NVMe prefix cache** (`205 ms` 64k warm hits) and **`129.6 ms` mixed-load ITL p95** under concurrent 34k cold prefills.
 
 ---
 

@@ -126,11 +126,17 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now flare-cluster.service
 ```
 
-### Critical Tip for Co-Hosted Services on Node 1 (`--memory-limit -14G`)
+### Tuning `--memory-limit` (Co-Hosted vs. Dedicated Hot KV Pool)
 
-On unified-memory GB10 nodes, `--memory-limit -14G` computes the hot GPU KV pool from *currently available* memory at engine startup:
-- **Start `flare-rank1.service` BEFORE co-hosted services** (e.g. local TTS/STT voice stacks taking ~4–5 GiB): Flare allocates **`14.3 GiB` / `4,837,376` hot KV tokens / `137` snapshot slots**, leaving `~7.2 GiB` free OS RAM on Node 1 (`~13 GiB` on Node 0) once co-hosted services start afterwards.
-- If a co-hosted service starts first, Flare defensively shrinks its KV allocation to ~4.5 GiB (~1.5M tokens) — **3.17× less hot KV capacity**.
+On unified-memory GB10 nodes (`123 GiB` Linux usable RAM per node; `88.25 GiB` used by NVFP4 weights + MXFP8 DFlash2 + 43 CUDA graphs), `--memory-limit -<N>G` sets how much RAM Flare leaves untouched for Linux and co-hosted workloads. At GLM-5.3's measured KV density (**`~338k tokens/GiB`**, or `~3.10 KB/token`), every extra `1 GiB` allocated to Flare adds `~338k` hot GPU KV tokens:
+
+| Deployment Profile | `--memory-limit` | Hot GPU KV Pool | Hot KV Tokens | Notes |
+| :--- | :---: | :---: | :---: | :--- |
+| **Co-Hosted Production** *(default in repo)* | `-14G` | **`14.3 GiB`** *(measured)* | **`4.84M`** (`4,837,376`, `137` slots) | Intentionally capped for ~4.4 GiB co-hosted TTS/STT + `7.2+ GiB` free RAM on Node 1 |
+| **Dedicated LLM (Conservative)** | `-7G` | `~21.3 GiB` *(projected)* | **`~7.2M`** | Leaves ~7 GiB OS reserve; zero co-hosted GPU services |
+| **Dedicated LLM (Max Hot KV)** | `-4G` | `~24.3 GiB` *(projected)* | **`~8.2M`** | Matches `7.39M` measured unconstrained on `m6.1` before adding `-14G` |
+
+> **Startup-ordering tip (co-hosted):** Because `--memory-limit -14G` computes the KV pool from *currently available* memory at startup, start `flare-rank1.service` **before** co-hosted GPU/RAM services on Node 1. Starting co-hosted services first shrinks Flare's KV pool to ~4.5 GiB (~1.52M tokens — `3.17×` less hot KV capacity).
 
 Cold `systemd` startup time from local NVMe is **`38.8–40.7 s`** to `/v1/models` HTTP 200.
 
