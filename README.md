@@ -210,14 +210,17 @@ python3 benchmarks/mixed_itl_bench.py --url http://127.0.0.1:8000/v1 --model spa
 
 ## 🤝 Upstream Contributions
 
-We believe in pushing improvements back upstream rather than sitting on private forks. Every upstream patch we authored for this stack has passed full automated review (`@flare-autobot: Ready To Merge`):
+We believe in pushing improvements back upstream rather than sitting on private forks:
 
 | Upstream PR | Status | What It Contributes |
 | :--- | :---: | :--- |
-| [`NVIDIA/hyperflare-inference#880`](https://github.com/NVIDIA/hyperflare-inference/pull/880) | ✅ **Ready To Merge** | Hardened `thinking: false` / `enable_thinking: false` contract (`8/8` zero-leak probes) |
-| [`NVIDIA/hyperflare-inference#766`](https://github.com/NVIDIA/hyperflare-inference/pull/766) | ✅ **Ready To Merge** | Design A O(1) prefix-cache graceful shutdown drain memoization |
-| [`local-inference-lab/hyperflare-recipes#336`](https://github.com/local-inference-lab/hyperflare-recipes/pull/336) | ✅ **Ready To Merge** | SwiGLU / down-projection microbenchmark & GLM-5.3 recipe tuning |
-| [`local-inference-lab/flashinfer#397`](https://github.com/local-inference-lab/flashinfer/pull/397) | ✅ **Ready To Merge** | SM121 MoE kernel correctness & regression test suite (`193` CPU tests passing) |
+| [`local-inference-lab/flashinfer#397`](https://github.com/local-inference-lab/flashinfer/pull/397) | 🎉 **Merged** | `PreparationJob` expected-program narrowing & regression test suite (`193` CPU tests) |
+| [`local-inference-lab/flashinfer#356`](https://github.com/local-inference-lab/flashinfer/pull/356) | 🎉 **Merged** | External `@cute.jit` file-byte fingerprinting so JIT rewrites preserve `ProgramKey` |
+| [`NVIDIA/hyperflare-inference#810`](https://github.com/NVIDIA/hyperflare-inference/pull/810) | 🎉 **Merged** | Fail-fast repeated TML invoke markers + lazy `TmlFrameGuard` |
+| [`NVIDIA/hyperflare-inference#880`](https://github.com/NVIDIA/hyperflare-inference/pull/880) | ✅ **Ready To Merge** | Hardened symmetric `thinking` / `enable_thinking` normalization (`8/8` zero-leak probes) |
+| [`NVIDIA/hyperflare-inference#954`](https://github.com/NVIDIA/hyperflare-inference/pull/954) | ✅ **Ready To Merge** | RoCE `b12x` dependencies & materialized program loading in `_PreparedRoce` |
+| [`local-inference-lab/hyperflare-recipes#336`](https://github.com/local-inference-lab/hyperflare-recipes/pull/336) | ✅ **Ready To Merge** | `PreparedFusedSwiGLUDown.benchmark_call` fix for blockscaled GEMM autotuning |
+| [`NVIDIA/hyperflare-inference#766`](https://github.com/NVIDIA/hyperflare-inference/pull/766) | 🔄 **Superseded** | Per-lane grammar barrier decoupling — superseded by upstream's native async in-graph grammar delivery ([`#1008`](https://github.com/NVIDIA/hyperflare-inference/pull/1008) + [`recipes#345`](https://github.com/local-inference-lab/hyperflare-recipes/pull/345)) |
 
 Full patch provenance and local delta diffs are indexed in [`patches/README.md`](patches/README.md).
 
