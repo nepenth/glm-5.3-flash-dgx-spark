@@ -173,5 +173,5 @@ glm-5.3-flash-dgx-spark/
 ---
 
 <div align="center">
-  <sub>Licensed under <a href="LICENSE">Apache 2.0</a> · Built and verified on dual NVIDIA DGX Spark / GB10 (SM121) hardware · <a href="https://github.com/sponsors/nepenth">Support this work</a></sub>
+  <sub>Licensed under <a href="LICENSE">Apache 2.0</a> · Built and verified on dual NVIDIA DGX Spark / GB10 (SM121) hardware · Support: <a href="https://github.com/sponsors/nepenth">GitHub Sponsors</a> · <a href="https://ko-fi.com/nepenth">Ko-fi</a> · <a href="https://buymeacoffee.com/nepenth">Buy Me a Coffee</a></sub>
 </div>
