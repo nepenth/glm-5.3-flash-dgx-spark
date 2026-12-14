@@ -1,36 +1,48 @@
-# Verified Benchmarks & Quality Methodology (`hyperflare-m10.1-vtd`)
+# Verified Benchmarks & Quality Methodology (`hyperflare-m12`)
 
-All performance and quality numbers in this repository were measured on a **2× NVIDIA DGX Spark / ASUS Ascent GX10 (GB10 SM121)** cluster over dual-rail 200GbE ConnectX-7 RoCEv2, running **unmodified NVFP4 target weights** (`DevelopingDad/GLM-5.3-Flash-FP4-Local-Abliterated`, **TP2 unqualified**).
+All performance and quality numbers in this repository were measured on a **2× NVIDIA DGX Spark / ASUS Ascent GX10 (GB10 SM121)** cluster over dual-rail 200GbE ConnectX-7 RoCEv2, running **unmodified 4-bit NVFP4 target weights** (`DevelopingDad/GLM-5.3-Flash-FP4-Local-Abliterated`, **TP2 unqualified**).
 
 ---
 
 ## Test Conditions
 
 - **Isolation:** Every candidate build was evaluated on an isolated `127.0.0.1:8011` candidate serve with production traffic paused so zero background requests or thermal drift polluted timings.
-- **Sampling:** Greedy decoding (`temperature=0.0`, `FLARE_ALLOW_GREEDY=1`) with think-off enforced via `templates/glm53-thinkoff-marked.jinja` for speed/JSON/KL suites, and workload-appropriate reasoning (`off` / `low` / `default`) for quality lanes.
-- **Clocks & Thermals:** Both GB10 GPUs held steady at `2,093 MHz` (~30 W mean draw per node, `0` hardware/thermal throttle events).
-- **Live Production KV Budget (Intentionally Capped with `--memory-limit -14G`):** `14.3 GiB` hot paged GPU KV (`4,837,376` tokens, `137` snapshot slots — `~338k tok/GiB`) intentionally constrained so Node 1 can co-host a ~4.4 GiB local voice stack (`TTS/STT`) with `7.2+ GiB` free OS RAM, plus `50.0 GiB` persistent ZKV1 NVMe prefix cache (`239/239` records cleanly restored across restarts). Dedicated 2× Spark LLM clusters relaxing `--memory-limit` to `-7G` / `-4G` scale to **`~7.2M–8.2M` hot GPU KV tokens** (`~21–24 GiB`), consistent with `7.39M` measured unconstrained on `m6.1`.
+- **Sampling:** Greedy decoding (`temperature=0.0`, `FLARE_ALLOW_GREEDY=1`) with think-off enforced via `templates/glm53-thinkoff-marked.jinja` for speed/JSON/KL suites, workload-appropriate reasoning (`off` / `low` / `default`) for quality lanes, and exact upstream `MiaAI-Lab/sparkDash` (`v2.91.0`, `DecodeBench.js`) settings for the community apples-to-apples decode comparison.
+- **Clocks & Thermals:** Both GB10 GPUs held steady (~30 W mean draw per node, `0` hardware/thermal throttle events).
+- **Live Production KV Budget (Intentionally Capped with `--memory-limit -14G`):** `14.3 GiB` hot paged GPU KV (`4,829,696` tokens on `m12`, `137` snapshot slots — `~338k tok/GiB`) intentionally constrained so Node 1 can co-host a ~4.4 GiB local voice stack (`TTS/STT`) with `7.2+ GiB` free OS RAM, plus `50.0 GiB` persistent ZKV1 NVMe prefix cache. Dedicated 2× Spark LLM clusters relaxing `--memory-limit` to `-7G` / `-4G` scale to **`~7.2M–8.2M` hot GPU KV tokens** (`~21–24 GiB`), consistent with `7.39M` measured unconstrained on `m6.1`.
+
+---
+
+## 0. Exact Upstream `sparkDash` Decode Comparison (`DecodeBench.js` v2.91.0)
+
+Run using the literal unmodified `MiaAI-Lab/sparkDash` `DecodeBench.js` (`Prose · 256 tok · thinking on · 1, 2, 4 conc`; all streams `256/256` tokens clean):
+
+| Concurrency | 2× Spark **`hyperflare-m12`** (4-bit NVFP4) | Per-Spark (`m12`) | 4× Spark 4-bit `TensorFold` (`TP=4`) | Per-Spark (4× `TP=4`) | Per-Spark Ratio |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **×1** | **`43.7 tok/s`** (`124.4 ms` TTFT) | **`21.9 tok/s`** | `98.9 tok/s` (`126 ms` TTFT) | `24.7 tok/s` | **88.4%** *(faster ×1 TTFT)* |
+| **×2** | **`50.8 tok/s`** agg / `29.1` str (`653 ms` TTFT) | **`25.4 tok/s`** | `125.8 tok/s` agg / `65.9` str (`197 ms` TTFT) | `31.5 tok/s` | **80.8%** *(cold prefix-miss)* |
+| **×4** | **`82.2 tok/s`** agg / `21.4` str (`861 ms` TTFT) | **`41.1 tok/s`** | `169.9 tok/s` agg / `45.0` str (`357 ms` TTFT) | `42.5 tok/s` | **96.7%** *(virtual tie)* |
+
+*(Note: `m12`’s core is exported with `max_concurrency = 4` to maximize hot KV capacity on 2× 128 GiB unified RAM; at `×8`, streams 5–8 queue behind streams 1–4 yielding `77.9 tok/s` aggregate. `m12` also clamps sampling temperature to `[0.95, 1.0]` with `top_k = null`, vs `temp 0.7 · top_k 20` on TensorFold.)*
 
 ---
 
 ## 1. Speed & Prefill Suite Progression
 
-| Benchmark | `m5` | `m7rt-m6core` | `m9.1-dflash2` | `m10.0` (No VTD) | **`m10.1-vtd` (Live)** | Notes |
-| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Constrained JSON C1** (`tok/s`) | 24.80 | 53.30 | 74.27 | 26.37 | **`76.59`** | `#1 all-time` (`+190.4%` vs non-VTD) |
-| **Code 8k C4 Aggregate** (`tok/s`) | 54.68 | 52.96 | 52.82 | 77.34 | **`79.92`** | `#1 all-time` (`+51.3%` vs `m9.1`) |
-| **Prose 8k C4 Aggregate** (`tok/s`) | 50.10 | 49.40 | 47.71 | 74.68 | **`69.55`** | `+45.8%` vs `m9.1` |
-| **Code 1k C1** (`tok/s`) | 48.20 | 49.00 | 50.28 | 52.94 | **`54.10`** | `#1 all-time` (`+7.6%` vs `m9.1`) |
-| **Code 1k C4 Aggregate** (`tok/s`) | 73.10 | 74.80 | 76.91 | 77.66 | **`77.23`** | `+0.4%` vs `m9.1` |
-| **Prose 1k C1 / C4** (`tok/s`) | 29.8 / 59.1 | 30.2 / 60.4 | 30.80 / 61.95 | 31.12 / 63.01 | **`31.00` / `62.43`** | Flat within noise |
-| **Count 1k C1 / C4** (`tok/s`) | 85.1 / 159.4 | 88.2 / 161.0 | 90.47 / 164.08 | 93.49 / 172.09 | **`94.02` / `172.92`** | `#1 all-time` (`+3.9%` / `+5.4%`) |
-| **TTFT 1k C1** (`ms`) | 561.0 | 534.0 | 512.0 | 503.1 | **`500.4`** | `#1 all-time` |
-| **32k Cold Prefill** (`tok/s`, `32,138 tok`) | 2,184 | 2,291 | 2,340 | 2,640.3 | **`2,356.6`** (`13.64 s`) | `#299` 8k 2-uBatch prefill |
-| **64k Cold Prefill** (`tok/s`, `64,156 tok`) | 2,406 | 2,465.9 | 2,445 | 2,522.2 | **`2,692.1`** (`23.83 s`) | `#1 all-time` (`+226 tok/s` vs `m7rt`) |
-| **64k Warm Prefix Hit** (`ms`) | 219.4 | 208.1 | 209.5 | 207.8 | **`205.3`** | `116×` speedup over cold 64k |
-| **Mixed-Load ITL p95** (`ms`) | 251.5 | 196.5 | 168.60 | 138.2 | **`129.64`** | `-91%` vs stock `v0.5.0` (`1,453.3 ms`) |
-| **Mixed-Load ITL p50** (`ms`) | 0.2 | 0.2 | 0.1 | 0.1 | **`0.1`** | Zero interactive jitter |
-| **Speed Suite Total Wall** (`s`) | — | — | 208.58 | 212.14 | **`195.86`** | `#1 all-time` (`-6.1%`) |
+| Benchmark | `m5` | `m9.1-dflash2` | `m10.1-vtd` (Prior Live) | **`m12` (Promoted Live)** | Notes |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **Constrained JSON C1** (`tok/s`) | 24.80 | 74.27 | 76.59 | **`76.9–81.1`** | `#1 all-time` (`30/30` C2/C4 pass) |
+| **Code 8k C4 Aggregate** (`tok/s`) | 54.68 | 52.82 | 79.92 | **`85.87`** | `#1 all-time` (`+7.4%` vs `m10.1-vtd`) |
+| **Prose 8k C4 Aggregate** (`tok/s`) | 50.10 | 47.71 | 69.55 | **`71.04`** | `+2.1%` vs `m10.1-vtd` |
+| **Code 1k C1** (`tok/s`) | 48.20 | 50.28 | 54.10 | **`52.29`** | `c1_c4_bench.py` (`1,005 ptok`) |
+| **Code 1k C4 Aggregate** (`tok/s`) | 73.10 | 76.91 | 77.23 | **`86.17`** | `#1 all-time` (`+11.6%` vs `m10.1-vtd`) |
+| **Prose 1k C1 / C4** (`tok/s`) | 29.8 / 59.1 | 30.80 / 61.95 | 31.00 / 62.43 | **`35.40` / `67.29`** | `#1 all-time` (`+14.2%` / `+7.8%`) |
+| **Count 1k C1 / C4 Burst** (`tok/s`) | 85.1 / 159.4 | 90.47 / 164.08 | 94.02 / 172.92 | **`101.98` / `177.01`** | `#1 all-time` (`batch=4, w=8` @ `122.3 ms/round`) |
+| **32k Cold Prefill** (`tok/s`) | 2,184 | 2,340 | 2,356.6 | **`2,663`** (`11.64 s`) | `#1 all-time` (`+13.0%` vs `m10.1-vtd`) |
+| **64k Cold Prefill** (`tok/s`) | 2,406 | 2,445 | 2,692.1 | **`2,615`** (`23.68 s`) | Consistent >2.6k tok/s prefill |
+| **64k Warm Prefix Hit** (`ms`) | 219.4 | 209.5 | 205.3 | **`205`** (`58.04 tok/s` dec) | `115×` speedup over cold 64k |
+| **Mixed-Load ITL p95** (`ms`) | 251.5 | 168.60 | 129.64 | **`122.44`** | `-91.6%` vs stock `v0.5.0` (`1,453.3 ms`) |
+| **Mixed-Load ITL p50** (`ms`) | 0.2 | 0.1 | 0.1 | **`0.1`** | Zero interactive jitter |
 
 ---
 
@@ -50,17 +62,16 @@ Simulates four real services colliding simultaneously on `:8000` under `--schedu
 
 ---
 
-## 3. Quality, Protocol & Lossless KL Parity (`spark-eval v2.1`)
+## 3. Quality, Protocol & Concurrent Grammar Parity (`spark-eval v2.1`)
 
-| Evaluation Gate / Lane | `m10.1-vtd` Result | Verdict |
-| :--- | :---: | :---: |
-| **Hard Gates (`tier1_protocol`, `tier1_vision`, `degeneration_clean`, `lane6_pass`)** | **`1.0000` (all pass)** | ✅ Pass |
-| **Think-Off Contract (`check_think_off.py`)** | **`8/8`** (`0` reasoning tokens, clean JSON) | ✅ Pass |
-| **Composite v2.1 Score** (`70%` empirical / `30%` T=0.0 checklist judge) | **`0.9264`** (`0.9132` emp / `0.9571` judge) | ✅ Pass |
-| **Lane Breakdown** (`L1` JSON / `L2` Long-Ctx / `L3` Multi-Turn Tools / `L4` Bounded Coding / `L5` Ops Triage) | `L1=1.00`, `L2=0.92`, `L3=1.00`, `L4=0.70`, `L5=1.00` | ✅ Pass |
-| **KL Canary (`top_logprobs=5`, `T=0.0`, 25 prompts)** | **`25/25 = 100.0%` exact top-1 agreement** (`mean_jsd = 0.0070`) | ✅ Lossless |
-| **Blind Order-Swapped Pairwise (`grok-4.5` vs `m9.1-dflash2`)** | **`0W / 13T / 1L`** (`13/14` ties) | ✅ Parity |
-| **Full Eval Wall Time** (all 6 lanes + speed suite) | **`856.21 s`** (`-5.7%` vs `m9.1` `908 s`) | ✅ `#1 all-time` |
+| Evaluation Gate / Lane | `m10.1-vtd` | **`m12` (Promoted Live)** | Verdict |
+| :--- | :---: | :---: | :---: |
+| **Hard Gates (`tier1_protocol`, `tier1_vision`, `degeneration_clean`, `lane6_pass`)** | `1.0000` | **`1.0000` (all pass)** | ✅ Pass |
+| **Think-Off Contract (`check_think_off.py`)** | `8/8` | **`8/8`** (`0` reasoning tokens, clean JSON) | ✅ Pass |
+| **Concurrent TP2 `json_object` Torture (`C=2` / `C=4`, upper/lower vocab)** | — | **`30/30` (`0` failures)** | ✅ Pass |
+| **Composite v2.1 Score** (`70%` empirical / `30%` T=0.0 checklist judge) | `0.9264` | **`0.9527`** (`0.9447` emp / `0.9714` judge) | ✅ `#1 all-time` |
+| **Lane Breakdown** (`L1` JSON / `L2` Long-Ctx / `L3` Tools / `L4` Coding / `L5` Ops) | `1.00 / 0.92 / 1.00 / 0.70 / 1.00` | **`1.00 / 0.9593 / 1.00 / 0.80 / 1.00`** | ✅ Pass |
+| **Blind Order-Swapped Pairwise (`grok-4.5` vs `m10.1-vtd`)** | — | **`1W / 12T / 1L`** (`50%` exact parity) | ✅ Parity |
 
 ---
 
