@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproducible 2-node TP2 export helper for GLM-5.3-Flash NVFP4 + MXFP8-only DFlash2 w=8 + 3D VTD
+# Reproducible 2-node TP2 export helper for GLM-5.3-Flash NVFP4 + MXFP8-only DFlash2 w=8 + TP2 Async Grammar (m12)
 # Usage:
 #   Worker (Rank 1): RANK=1 RENDEZVOUS=192.168.100.10:29500 ./scripts/export-core.sh
 #   Head   (Rank 0): RANK=0 RENDEZVOUS=192.168.100.10:29500 MODEL_DIR=/mnt/models/DevelopingDad--GLM-5.3-Flash-FP4-Local-Abliterated ./scripts/export-core.sh
@@ -7,11 +7,12 @@ set -euo pipefail
 
 RANK="${RANK:?Set RANK=0 (head) or RANK=1 (worker)}"
 RENDEZVOUS="${RENDEZVOUS:-192.168.100.10:29500}"
-FLARE_ROOT="${FLARE_ROOT:-$HOME/src/hyperflare-m10}"
+FLARE_ROOT="${FLARE_ROOT:-$HOME/src/hyperflare-m12}"
 VENV_BIN="${FLARE_ROOT}/.venv/bin"
 
 # Keep NVFP4 target weights 100% unmodified; quantize ONLY the 5-layer DFlash2 drafter to MXFP8.
 export FLARE_DFLASH2_ONLINE_MXFP8=1
+export FLARE_GLM53_FUSED_KDA_SM121=1
 export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
 export PATH="${VENV_BIN}:${HOME}/.local/bin:${PATH}"
 

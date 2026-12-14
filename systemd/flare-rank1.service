@@ -1,5 +1,5 @@
 [Unit]
-Description=Hyperflare LLM cluster rank 1 (GLM-5.3-Flash m10.1-vtd)
+Description=Hyperflare LLM cluster rank 1 (GLM-5.3-Flash m12)
 After=network-online.target nvidia-gpu-clock-cap.service
 Wants=network-online.target nvidia-gpu-clock-cap.service
 StartLimitIntervalSec=0
@@ -13,7 +13,7 @@ Environment=HOME=/home/<user>
 Environment=FLARE_ALLOW_GREEDY=1
 LimitNOFILE=1048576
 LimitMEMLOCK=infinity
-ExecStart=/usr/bin/taskset -c 5-9,15-19 /home/<user>/src/hyperflare-m10/bin/flare-m10.1 run --rank 1 --rendezvous 192.168.100.10:29500 --gpus 0 --memory-limit -14G --prefix-cache-disk /home/<user>/.cache/flare/prefix-cache --prefix-cache-disk-limit 50G --prefix-cache-max-age 168h --lossless-kv-compression cpu --prefix-cache-drain-on-shutdown=90s --dangerously-accept-publisher local-development --dangerously-approve-key <LOCAL_EXPORT_KEY>
+ExecStart=/usr/bin/taskset -c 5-9,15-19 /home/<user>/src/hyperflare-m12/bin/flare-m12 run --rank 1 --rendezvous 192.168.100.10:29500 --gpus 0 --memory-limit -14G --prefix-cache-disk /home/<user>/.cache/flare/prefix-cache --prefix-cache-disk-limit 50G --prefix-cache-max-age 168h --lossless-kv-compression cpu --prefix-cache-drain-on-shutdown=90s --dangerously-accept-publisher local-development --dangerously-approve-key <LOCAL_EXPORT_KEY>
 Restart=always
 RestartSec=5
 TimeoutStopSec=105

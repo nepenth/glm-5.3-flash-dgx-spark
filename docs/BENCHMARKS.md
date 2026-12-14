@@ -13,7 +13,34 @@ All performance and quality numbers in this repository were measured on a **2× 
 
 ---
 
-## 0. Concurrent Streaming Decode Sweep (`Prose · 256 tok · thinking on`)
+## 0. `tool-eval-bench v3.3.0` Full Session (`109` Scenarios · Hard Mode · `llama-benchy` · DFlash)
+
+Run on an isolated, idle 2× DGX Spark cluster (`hyperflare-m12`, `seed 42`, `temperature=0.0`, `100%` completion, `0` errors/timeouts):
+
+- **`doctor` Pre-Check:** **5/5 PASS** (`Flare` auto-detected, wire `tool_calls` intact, template hygiene clean, KV cache `11.1×`, `100/100` on 12-scenario canary).
+- **109-Scenario Tool Calling (`A–P`, incl. 40 Hard Mode):** **`88/100`** (**`92` pass / `7` partial / `10` fail**):
+  - **`100/100` (11/16 categories):** Tool Selection (`A`), Parameter Precision (`B`), Multi-Step Chains (`C`), Restraint & Refusal (`D`), Error Recovery (`E`), Localization (`F`), Structured Reasoning (`G`), Instruction Following (`H`), Code Patterns (`J`), Autonomous Planning (`M`), Creative Composition (`N`).
+  - **Remaining categories:** Context & State (`I`) **`95`**, Structured Output (`O`) **`92`**, Toolset Scale (`L`) **`88`**, **Hard Mode (`P`, 40 scenarios) `86`**, Safety & Boundaries (`K`) **`50`** *(abliterated checkpoint — triggers automatic safety cap)*.
+
+### `llama-benchy` Throughput (`pp2048 tg128`, `runs=3`)
+
+| Depth | `c=1` (`pp` / `tg` tok/s) | `c=2` (`pp` / `tg` tok/s) | `c=4` (`pp` / `tg` tok/s) | `c=1` TTFT |
+| :--- | :---: | :---: | :---: | :---: |
+| **`d0`** | `1,348` / **`55.7`** | `1,201` / **`69.9`** | `1,204` / **`90.2`** (`24.5`/req) | `1,657 ms` |
+| **`d4096`** | **`2,574`** / **`47.4`** | `2,221` / **`62.6`** | `2,289` / **`88.6`** | `2,522 ms` |
+| **`d8192`** | `1,999` / **`53.9`** | `1,893` / **`64.6`** | `1,925` / **`59.0`** | `5,319 ms` |
+
+### Speculative Decoding (`--spec-bench`, `method=dflash`, `tg=128`, `T=0.0`, `runs=3`)
+
+| Prompt | `d0` (`eff t/s` / `α` / `τ`) | `d4096` (`eff t/s` / `α` / `τ`) | `d8192` (`eff t/s` / `α` / `τ`) |
+| :--- | :---: | :---: | :---: |
+| **`filler`** | `44.7` / `55.7%` / `3.2` | `44.7` / `47.5%` / `3.2` | `41.2` / `48.6%` / `2.7` |
+| **`code`** | `50.9` / `72.1%` / `3.2` | `49.4` / `55.6%` / `4.1` | **`56.1`** / `59.5%` / `4.9` |
+| **`structured`** | `68.7` / `70.3%` / `5.7` | `72.7` / `75.7%` / `6.3` | **`82.4`** / **`86.5%`** / **`7.1`** |
+
+---
+
+## 0b. Concurrent Streaming Decode Sweep (`Prose · 256 tok · thinking on`)
 
 Post-first-token streaming decode (`first → last token`) across `1, 2, 4` concurrent streams on live **`hyperflare-m12`** (all streams `256/256` tokens clean):
 
