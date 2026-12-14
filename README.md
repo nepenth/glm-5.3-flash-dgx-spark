@@ -1,26 +1,26 @@
 <div align="center">
 
-<img src="assets/hyperflare-m12-sparkdash-card.png" alt="GLM-5.3-Flash NVFP4 on 2x DGX Spark — Hyperflare m12 Decode & Production Benchmark" width="100%" />
+<img src="assets/hyperflare-m12-benchmark-card.png" alt="GLM-5.3-Flash NVFP4 on 2x DGX Spark — Hyperflare m12 Decode & Production Benchmark" width="100%" />
 
 <br />
 
 [![Hardware](https://img.shields.io/badge/Hardware-2%C3%97%20DGX%20Spark%20%2F%20GB10%20SM121-0ea5e9?style=for-the-badge&logo=nvidia&logoColor=white)](#architecture--128-gib-memory-budget)
-[![Weights](https://img.shields.io/badge/Target%20Weights-100%25%20Unmodified%20NVFP4-10b981?style=for-the-badge)](#why-lossless-nvfp4--tp2-async-grammar)
+[![Weights](https://img.shields.io/badge/Target%20Weights-100%25%20Unmodified%20NVFP4-10b981?style=for-the-badge)](#why-unmodified-4-bit-nvfp4--tp2-async-grammar)
 [![Drafter](https://img.shields.io/badge/Speculation-MXFP8%20DFlash2%20w%3D8%20%2B%20TP2%20Grammar-8b5cf6?style=for-the-badge)](#how-fast-is-it-in-practice)
 [![Context](https://img.shields.io/badge/Context-1M%20Window%20%C2%B7%20~8M%20Hot%20KV%20%284.83M%20Capped%29-06b6d4?style=for-the-badge)](#architecture--128-gib-memory-budget)
 [![Status](https://img.shields.io/badge/Qualification-TP2%20Unqualified-f59e0b?style=for-the-badge)](#hardware--model-compatibility)
 [![License](https://img.shields.io/badge/License-Apache%202.0-334155?style=for-the-badge)](LICENSE)
 
 <p align="center">
-  <strong>Production-hardened, lossless 4-bit NVFP4 serving recipe for GLM-5.3-Flash on dual NVIDIA DGX Spark / ASUS Ascent GX10 (GB10 SM121) clusters over 200GbE ConnectX-7 RoCEv2 — now upgraded to <code>hyperflare-m12</code>.</strong><br />
-  96.7% per-Spark parity vs 4× Spark 4-bit TP4 on upstream <code>sparkDash</code> · 77–81 tok/s constrained JSON (30/30 concurrent C2/C4) · 86.2 tok/s Code C4 · 177.0 tok/s Count C4 · 2,663 tok/s 32k prefill · 122.4 ms mixed-load ITL p95 · 0.9527 eval v2 (#1).
+  <strong>Production-hardened, lossless 4-bit NVFP4 serving recipe for GLM-5.3-Flash on dual NVIDIA DGX Spark / ASUS Ascent GX10 (GB10 SM121) clusters over 200GbE ConnectX-7 RoCEv2 — running <code>hyperflare-m12</code>.</strong><br />
+  43.7 / 50.8 / 82.2 tok/s streaming Prose (1/2/4 conc) · 77–81 tok/s constrained JSON (30/30 concurrent C2/C4) · 86.2 tok/s Code C4 · 177.0 tok/s Count C4 · 2,663 tok/s 32k prefill · 122.4 ms mixed-load ITL p95 · 0.9527 eval v2 (#1).
 </p>
 
-[sparkDash Benchmark](#-exact-sparkdash-decode-comparison) ·
+[Streaming Decode](#-streaming-decode-sweep) ·
 [How Fast In Practice](#-how-fast-is-it-in-practice) ·
 [Benchmarks & Progression](#-progression--verified-benchmarks) ·
 [Architecture & Memory](#-architecture--128-gib-memory-budget) ·
-[Community Comparison](#-community-comparison) ·
+[Design Priorities](#-why-unmodified-4-bit-nvfp4--tp2-async-grammar) ·
 [Quick Start](#-quick-start) ·
 [Upstream PRs](#-upstream-contributions)
 
@@ -28,17 +28,17 @@
 
 ---
 
-## 📊 Exact `sparkDash` Decode Comparison
+## 📊 Streaming Decode Sweep
 
-To compare apples-to-apples against community 4-bit `TensorFold` results, we cloned the exact upstream [`MiaAI-Lab/sparkDash`](https://github.com/MiaAI-Lab/sparkDash) (`v2.91.0`) harness and ran its unmodified `DecodeBench.js` (`Prose · 256 tok · thinking on · 1, 2, 4 conc`) against live **`hyperflare-m12`** on **2× DGX Spark (`TP=2`, `546 GB/s` aggregate LPDDR5X)**:
+Concurrent streaming decode on live **`hyperflare-m12`** (`2× DGX Spark`, `TP=2`, `546 GB/s` aggregate LPDDR5X, unmodified 4-bit NVFP4, `Prose · 256 tok · thinking on · temp 0.95+ (core clamp) · 1, 2, 4 conc`):
 
-| Concurrency | 2× Spark **`hyperflare-m12`** (4-bit NVFP4) | **Per-Spark** (`m12`, ÷2) | 4× Spark 4-bit `TensorFold` Reference (`TP=4`) | **Per-Spark** (4× `TP=4`, ÷4) | Per-Spark Efficiency |
+| Concurrency | Aggregate Decode | Per-Stream Avg | Per-Spark (÷2) | Mean TTFT | Completion |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **×1** | **`43.7 tok/s`** (`124.4 ms` TTFT) | **`21.9 tok/s`** | `98.9 tok/s` (`126 ms` TTFT) | `24.7 tok/s` | **88.4%** *(faster ×1 TTFT)* |
-| **×2** | **`50.8 tok/s`** agg / `29.1` str (`653 ms` TTFT) | **`25.4 tok/s`** | `125.8 tok/s` agg / `65.9` str (`197 ms` TTFT) | `31.5 tok/s` | **80.8%** *(cold prefix-miss)* |
-| **×4** | **`82.2 tok/s`** agg / `21.4` str (`861 ms` TTFT) | **`41.1 tok/s`** | `169.9 tok/s` agg / `45.0` str (`357 ms` TTFT) | `42.5 tok/s` | **96.7% — virtual dead heat** |
+| **×1** | **`43.7 tok/s`** | `43.7 tok/s` | **`21.9 tok/s`** | **`124.4 ms`** | `1/1` (`256/256` tok) |
+| **×2** | **`50.8 tok/s`** | `29.1 tok/s` | **`25.4 tok/s`** | `653 ms` *(cold)* | `2/2` (`256/256` tok) |
+| **×4** | **`82.2 tok/s`** | `21.4 tok/s` | **`41.1 tok/s`** | `861 ms` *(cold)* | `4/4` (`256/256` tok) |
 
-> **Methodology notes:** All streams completed `256/256` tokens cleanly using `sparkDash`’s post-first-token decode window. `m12`’s exported core enforces `temperature >= 0.95` (`top_k = null`), whereas TensorFold ran `temp 0.7 · top_k 20`, and our core intentionally caps `max_concurrency = 4` to preserve **`4.83M` hot GPU KV tokens** (up to `~8M` dedicated) on 2× 128 GiB unified RAM.
+> **Methodology notes:** Measured over the post-first-token streaming window (`first → last token`). The exported core sets `max_concurrency = 4` to maximize our **`4.83M` hot GPU KV token** pool (up to `~8M` dedicated) on 2× 128 GiB unified RAM.
 
 ---
 
@@ -146,19 +146,13 @@ See [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) for full lane breakdowns and how 
 
 ---
 
-## 🌍 Community Comparison
+## 🎯 Why Unmodified 4-bit NVFP4 + TP2 Async Grammar?
 
-<p align="center">
-  <img src="assets/community-comparison.svg" alt="Community comparison: lossless NVFP4 vs prior Flare, stock vLLM, and 2-3 bit EXL3 labs" width="100%" />
-</p>
+This build is engineered specifically for **always-on multi-agent production serving** (structured JSON extraction, tool calling, 64k+ context compaction, and multi-stream coding) on a dual-Spark desk cluster:
 
-### Why Lossless NVFP4 + TP2 Async Grammar?
-
-Aggressive 2–3 bit mixed quantizations and EXL3 recipes can post higher headline single-stream prose tok/s on dual DGX Sparks by shrinking memory reads — and 4× Spark (`TP=4`) clusters naturally double the raw memory bus (`1,092` vs `546 GB/s`). However, on **2× DGX Spark at true 4-bit**, `hyperflare-m12` delivers **96.7% of 4× Spark 4-bit TensorFold’s per-Spark decode efficiency at `×4`** while refusing to compromise on production agent workloads:
-
-1. **Zero Sub-4-bit Weight Compromise:** Target weights stay **100% unmodified 4-bit NVFP4** (`composite_v2 = 0.9527` `#1 all-time`, `100%` hard gates).
+1. **Zero Sub-4-bit Weight Compromise:** Target weights stay **100% unmodified 4-bit NVFP4** (`composite_v2 = 0.9527` `#1 all-time`, `100%` hard protocol gates).
 2. **Real Structured-Output Speed:** **`76.9–81.1 tok/s`** under strict `json_object` grammars (`30/30` concurrent `C=2`/`C=4` passes) and **`85.9–86.2 tok/s`** on 4-stream coding — where real agent loops actually spend their wall clock.
-3. **+74% More Hot GPU KV at 4-bit:** **`4.83M` hot GPU KV tokens** even when intentionally capped at `--memory-limit -14G` (vs `2.77M` published for 2× Spark `4bpw` EXL3; **`~7.2M–8.2M` hot GPU KV** on dedicated LLM clusters) + **`50 GiB` persistent ZKV1 NVMe prefix cache** (`205 ms` 64k warm hits) and **`122.4 ms` mixed-load ITL p95** under concurrent 34k cold prefills.
+3. **Massive Hot KV + Persistent NVMe Prefix Cache:** **`4.83M` hot GPU KV tokens** even when intentionally capped at `--memory-limit -14G` for co-hosted workloads (**`~7.2M–8.2M` hot GPU KV** on dedicated LLM clusters) + **`50 GiB` persistent ZKV1 NVMe prefix cache** (`205 ms` 64k warm hits) and **`122.4 ms` mixed-load ITL p95** under concurrent 34k cold prefills.
 
 ---
 
@@ -252,7 +246,7 @@ glm-5.3-flash-dgx-spark/
 ├── benchmarks/                      # Reproducible OpenAI-compatible benchmark & think-off probe scripts
 ├── docs/
 │   ├── BUILD.md                     # End-to-end build, ABI-15, node sync, export & systemd guide
-│   └── BENCHMARKS.md                # Full methodology, sparkDash DecodeBench.js & v2.1 speed/quality/pairwise tables
+│   └── BENCHMARKS.md                # Full methodology, streaming decode sweep & v2.1 speed/quality/pairwise tables
 ├── patches/                         # Exact local delta patches + upstream Ready-To-Merge PR index
 ├── profiles/                        # Drop-in llm-switch profiles (m12 live + m10.1-vtd rollback)
 ├── scripts/                         # build-stack.sh, export-core.sh, and structural privacy scanner
@@ -262,8 +256,8 @@ glm-5.3-flash-dgx-spark/
 
 ### Related Repositories
 
-- **[`nepenth/spark-llm-recipes`](https://github.com/nepenth/spark-llm-recipes)** — Multi-model DGX Spark cluster recipes, historical progression logs (`m1` → `m12`), and standby vLLM configs.
-- **[`nepenth/llm-switch`](https://github.com/nepenth/llm-switch)** — Zero-drama profile switcher for managing Hyperflare & vLLM `systemd` clusters across dual-Spark nodes (compatible with [`profiles/glm53-abliterated-m12-tp2grammar-flare.conf`](profiles/glm53-abliterated-m12-tp2grammar-flare.conf)).
+- **[`nepenth/spark-llm-recipes`](https://github.com/nepenth/spark-llm-recipes)** — Multi-model DGX Spark cluster recipes and historical progression logs (`m1` → `m12`).
+- **[`nepenth/llm-switch`](https://github.com/nepenth/llm-switch)** — Zero-drama profile switcher for managing dual-Spark `systemd` clusters (compatible with [`profiles/glm53-abliterated-m12-tp2grammar-flare.conf`](profiles/glm53-abliterated-m12-tp2grammar-flare.conf)).
 
 ---
 

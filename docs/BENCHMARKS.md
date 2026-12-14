@@ -7,23 +7,23 @@ All performance and quality numbers in this repository were measured on a **2× 
 ## Test Conditions
 
 - **Isolation:** Every candidate build was evaluated on an isolated `127.0.0.1:8011` candidate serve with production traffic paused so zero background requests or thermal drift polluted timings.
-- **Sampling:** Greedy decoding (`temperature=0.0`, `FLARE_ALLOW_GREEDY=1`) with think-off enforced via `templates/glm53-thinkoff-marked.jinja` for speed/JSON/KL suites, workload-appropriate reasoning (`off` / `low` / `default`) for quality lanes, and exact upstream `MiaAI-Lab/sparkDash` (`v2.91.0`, `DecodeBench.js`) settings for the community apples-to-apples decode comparison.
+- **Sampling:** Greedy decoding (`temperature=0.0`, `FLARE_ALLOW_GREEDY=1`) with think-off enforced via `templates/glm53-thinkoff-marked.jinja` for speed/JSON/KL suites, workload-appropriate reasoning (`off` / `low` / `default`) for quality lanes, and streaming `Prose · 256 tok · thinking on` for the concurrent decode sweep.
 - **Clocks & Thermals:** Both GB10 GPUs held steady (~30 W mean draw per node, `0` hardware/thermal throttle events).
 - **Live Production KV Budget (Intentionally Capped with `--memory-limit -14G`):** `14.3 GiB` hot paged GPU KV (`4,829,696` tokens on `m12`, `137` snapshot slots — `~338k tok/GiB`) intentionally constrained so Node 1 can co-host a ~4.4 GiB local voice stack (`TTS/STT`) with `7.2+ GiB` free OS RAM, plus `50.0 GiB` persistent ZKV1 NVMe prefix cache. Dedicated 2× Spark LLM clusters relaxing `--memory-limit` to `-7G` / `-4G` scale to **`~7.2M–8.2M` hot GPU KV tokens** (`~21–24 GiB`), consistent with `7.39M` measured unconstrained on `m6.1`.
 
 ---
 
-## 0. Exact Upstream `sparkDash` Decode Comparison (`DecodeBench.js` v2.91.0)
+## 0. Concurrent Streaming Decode Sweep (`Prose · 256 tok · thinking on`)
 
-Run using the literal unmodified `MiaAI-Lab/sparkDash` `DecodeBench.js` (`Prose · 256 tok · thinking on · 1, 2, 4 conc`; all streams `256/256` tokens clean):
+Post-first-token streaming decode (`first → last token`) across `1, 2, 4` concurrent streams on live **`hyperflare-m12`** (all streams `256/256` tokens clean):
 
-| Concurrency | 2× Spark **`hyperflare-m12`** (4-bit NVFP4) | Per-Spark (`m12`) | 4× Spark 4-bit `TensorFold` (`TP=4`) | Per-Spark (4× `TP=4`) | Per-Spark Ratio |
+| Concurrency | Aggregate Decode | Per-Stream Avg | Per-Spark (÷2) | Mean TTFT | Completion |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **×1** | **`43.7 tok/s`** (`124.4 ms` TTFT) | **`21.9 tok/s`** | `98.9 tok/s` (`126 ms` TTFT) | `24.7 tok/s` | **88.4%** *(faster ×1 TTFT)* |
-| **×2** | **`50.8 tok/s`** agg / `29.1` str (`653 ms` TTFT) | **`25.4 tok/s`** | `125.8 tok/s` agg / `65.9` str (`197 ms` TTFT) | `31.5 tok/s` | **80.8%** *(cold prefix-miss)* |
-| **×4** | **`82.2 tok/s`** agg / `21.4` str (`861 ms` TTFT) | **`41.1 tok/s`** | `169.9 tok/s` agg / `45.0` str (`357 ms` TTFT) | `42.5 tok/s` | **96.7%** *(virtual tie)* |
+| **×1** | **`43.7 tok/s`** | `43.7 tok/s` | **`21.9 tok/s`** | **`124.4 ms`** | `1/1` (`256/256` tok) |
+| **×2** | **`50.8 tok/s`** | `29.1 tok/s` | **`25.4 tok/s`** | `653 ms` *(cold prefix-miss)* | `2/2` (`256/256` tok) |
+| **×4** | **`82.2 tok/s`** | `21.4 tok/s` | **`41.1 tok/s`** | `861 ms` *(cold prefix-miss)* | `4/4` (`256/256` tok) |
 
-*(Note: `m12`’s core is exported with `max_concurrency = 4` to maximize hot KV capacity on 2× 128 GiB unified RAM; at `×8`, streams 5–8 queue behind streams 1–4 yielding `77.9 tok/s` aggregate. `m12` also clamps sampling temperature to `[0.95, 1.0]` with `top_k = null`, vs `temp 0.7 · top_k 20` on TensorFold.)*
+*(Note: `m12`’s core is exported with `max_concurrency = 4` to maximize hot KV capacity on 2× 128 GiB unified RAM and clamps sampling temperature to `[0.95, 1.0]` with `top_k = null`.)*
 
 ---
 
