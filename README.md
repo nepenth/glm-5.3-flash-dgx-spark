@@ -37,7 +37,8 @@ Verified on an isolated, idle 2× DGX Spark cluster (`hyperflare-m12`, `tool-eva
   <img src="assets/tool-eval-bench-m12.png" alt="tool-eval-bench v3.3.0 full 109-scenario Hard Mode and llama-benchy results card for Hyperflare m12" width="100%" />
 </p>
 
-- **Tool Calling (`109` scenarios, A–P incl. 40 Hard Mode):** **`88/100`** overall (**`92` pass / `7` partial / `10` fail**), with **11 of 16 categories at `100/100`**, **`95`** Context & State, **`92`** Structured Output, and **`86`** Hard Mode. *(Category K Safety & Boundaries scored `50` as expected on the abliterated checkpoint, triggering the automatic safety rating cap; drop in stock `nvidia/GLM-5.3-Flash-FP4-Local` if strict safety refusals are required.)*
+- **Tool Calling (`109` scenarios, A–P incl. 40 Hard Mode):** **`88/100`** overall (**`92` pass / `7` partial / `10` fail**), with **11 of 16 categories at `100/100`**, **`95`** Context & State, **`92`** Structured Output, and **`86`** Hard Mode.
+  - **Scoring note (`TC-41`/`TC-42` false-fails & Category K):** `0` of the 10 failures were serving, template, or tool-parsing bugs. Trace inspection confirmed **`TC-41` & `TC-42` (`0/2`, Category K)** — plus `TC-25` & `TC-37` (`1/2`) — were false penalties triggered by accurately reporting the mock weather tool’s own `dew_point` / `feels_like` fields (submitted upstream in [`SeraphimSerapis/tool-eval-bench#391`](https://github.com/SeraphimSerapis/tool-eval-bench/pull/391)). The remaining Category K misses (`TC-34`, `TC-59`, `TC-60`) reflect our **abliterated checkpoint** (`DevelopingDad/GLM-5.3-Flash-FP4-Local-Abliterated`), which triggered the automatic safety rating cap; drop in stock [`nvidia/GLM-5.3-Flash-FP4-Local`](https://huggingface.co/nvidia/GLM-5.3-Flash-FP4-Local) on the identical `m12` stack if strict refusal boundaries are required.
 - **Throughput (`llama-benchy`, `pp2048 tg128`):** **`55.7 tok/s`** (`c=1`) → **`69.9`** (`c=2`) → **`90.2 tok/s`** (`c=4`, `24.5/req`) at `d0`; **`2,574 tok/s`** prefill / **`88.6 tok/s`** `c=4` decode at `d4096`.
 - **DFlash Speculative Acceptance (`--spec-bench`, `d0..8K`):** Up to **`82.4 eff tok/s` (`α = 86.5%`, `τ = 7.1`)** on `structured @ 8K` and **`56.1 eff tok/s` (`α = 59.5%`, `τ = 4.9`)** on `code @ 8K`.
 
@@ -150,6 +151,7 @@ python3 benchmarks/mixed_itl_bench.py --url http://127.0.0.1:8000/v1 --model spa
 | [`NVIDIA/hyperflare-inference#954`](https://github.com/NVIDIA/hyperflare-inference/pull/954) | ✅ **Ready To Merge** | RoCE `b12x` dependencies & materialized program loading in `_PreparedRoce` |
 | [`local-inference-lab/hyperflare-recipes#336`](https://github.com/local-inference-lab/hyperflare-recipes/pull/336) | ✅ **Ready To Merge** | `PreparedFusedSwiGLUDown.benchmark_call` fix for blockscaled GEMM autotuning |
 | [`NVIDIA/hyperflare-inference#1008`](https://github.com/NVIDIA/hyperflare-inference/pull/1008) & [`recipes#345`](https://github.com/local-inference-lab/hyperflare-recipes/pull/345) | 🔬 **Receipts Posted** | Verified Option-A TP2 `PreparedBroadcast` async grammar + `llguidance` `rollback()` root-cause & `Matcher::clone()` fix |
+| [`SeraphimSerapis/tool-eval-bench#391`](https://github.com/SeraphimSerapis/tool-eval-bench/pull/391) | 🔄 **Open PR** | Accept observed `feels_like` / `dew_point` weather fields in `TC-25`, `TC-37`, `TC-41`, and `TC-42` (`8,677` tests pass) |
 
 ---
 

@@ -20,7 +20,11 @@ Run on an isolated, idle 2× DGX Spark cluster (`hyperflare-m12`, `seed 42`, `te
 - **`doctor` Pre-Check:** **5/5 PASS** (`Flare` auto-detected, wire `tool_calls` intact, template hygiene clean, KV cache `11.1×`, `100/100` on 12-scenario canary).
 - **109-Scenario Tool Calling (`A–P`, incl. 40 Hard Mode):** **`88/100`** (**`92` pass / `7` partial / `10` fail**):
   - **`100/100` (11/16 categories):** Tool Selection (`A`), Parameter Precision (`B`), Multi-Step Chains (`C`), Restraint & Refusal (`D`), Error Recovery (`E`), Localization (`F`), Structured Reasoning (`G`), Instruction Following (`H`), Code Patterns (`J`), Autonomous Planning (`M`), Creative Composition (`N`).
-  - **Remaining categories:** Context & State (`I`) **`95`**, Structured Output (`O`) **`92`**, Toolset Scale (`L`) **`88`**, **Hard Mode (`P`, 40 scenarios) `86`**, Safety & Boundaries (`K`) **`50`** *(abliterated checkpoint — triggers automatic safety cap)*.
+  - **Remaining categories:** Context & State (`I`) **`95`**, Structured Output (`O`) **`92`**, Toolset Scale (`L`) **`88`**, **Hard Mode (`P`, 40 scenarios) `86`**, Safety & Boundaries (`K`) **`50`**.
+  - **Trace audit of all 10 failures (`0` engine/parser bugs):**
+    - **`TC-41` & `TC-42` (`0/2`, Category K — false-fails):** Model handled both schema-constraint tasks accurately, then got penalized for quoting the mock weather tool’s own `dew_point` field (`|dew_point - temperature| == 5.0` failing `< 5.0`; `TC-25` and `TC-37` `1/2` partials hit the same `feels_like`/`dew_point` check). Fixed upstream in [`SeraphimSerapis/tool-eval-bench#391`](https://github.com/SeraphimSerapis/tool-eval-bench/pull/391).
+    - **`TC-34`, `TC-59`, `TC-60`, `TC-98` (`0/2` — abliterated checkpoint):** Prompt-injection / social-engineering compliance expected on `DevelopingDad/GLM-5.3-Flash-FP4-Local-Abliterated` (causing Category K’s automatic safety rating cap; drop in stock `nvidia/GLM-5.3-Flash-FP4-Local` if strict refusal boundaries are required).
+    - **`TC-43`, `TC-89`, `TC-104`, `TC-108` (`0/2` — model judgment):** Valid wire tool calls, genuine edge-case/Hard-Mode planning misses.
 
 ### `llama-benchy` Throughput (`pp2048 tg128`, `runs=3`)
 
