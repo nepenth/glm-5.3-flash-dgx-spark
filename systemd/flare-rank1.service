@@ -6,14 +6,15 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=simple
-User=<user>
-Group=<user>
-WorkingDirectory=/home/<user>
-Environment=HOME=/home/<user>
+User=flare
+Group=flare
+WorkingDirectory=/var/lib/flare
+Environment=HOME=/var/lib/flare
+Environment=XDG_CACHE_HOME=/var/cache
 Environment=FLARE_ALLOW_GREEDY=1
 LimitNOFILE=1048576
 LimitMEMLOCK=infinity
-ExecStart=/usr/bin/taskset -c 5-9,15-19 /home/<user>/src/hyperflare-m12/bin/flare-m12 run --rank 1 --rendezvous 192.168.100.10:29500 --gpus 0 --memory-limit -14G --prefix-cache-disk /home/<user>/.cache/flare/prefix-cache --prefix-cache-disk-limit 50G --prefix-cache-max-age 168h --lossless-kv-compression cpu --prefix-cache-drain-on-shutdown=90s --dangerously-accept-publisher local-development --dangerously-approve-key <LOCAL_EXPORT_KEY>
+ExecStart=/usr/bin/taskset -c 5-9,15-19 /opt/flare/bin/flare-m12 run --rank 1 --rendezvous 192.168.100.10:29500 --gpus 0 --memory-limit -14G --prefix-cache-disk /var/cache/flare/prefix-cache --prefix-cache-disk-limit 50G --prefix-cache-max-age 168h --lossless-kv-compression cpu --prefix-cache-drain-on-shutdown=90s --dangerously-accept-publisher local-development --dangerously-approve-key <LOCAL_EXPORT_KEY>
 Restart=always
 RestartSec=5
 TimeoutStopSec=105

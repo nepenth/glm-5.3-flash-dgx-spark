@@ -11,7 +11,7 @@ This guide walks through reproducing the **`hyperflare-m10.1-vtd`** stack on a *
 - **Hardware:** 2× DGX Spark / GB10 nodes (`Node 0` = Head/Rank 0, `Node 1` = Worker/Rank 1) with direct QSFP 200GbE ConnectX-7 RoCEv2 links (example RFC 1918 point-to-point subnet: `192.168.100.10` ↔ `192.168.100.11`).
 - **OS & Drivers:** NVIDIA DGX OS (Ubuntu 24.04 aarch64), CUDA 13.x toolchain, Rust toolchain (`cargo` 1.85+), `uv`, Python 3.12, and `rdma-core` / `ibverbs`.
 - **Disk Space:**
-  - ~120 GiB free on **local NVMe** per node for the exported TP2 core (~88 GiB per shard) plus 50 GiB for the persistent ZKV1 prefix cache (`~/.cache/flare/prefix-cache`).
+  - ~120 GiB free on **local NVMe** per node for the exported TP2 core (~88 GiB per shard) plus 50 GiB for the persistent ZKV1 prefix cache (`/var/cache/flare/prefix-cache`).
   - Source HF checkpoint accessible on Node 0 during export (local NVMe or read-only NFS mount — **zero NFS is used at runtime** once exported).
 - **Checkpoints (100% Unmodified NVFP4):**
   - Primary: `DevelopingDad/GLM-5.3-Flash-FP4-Local-Abliterated`
@@ -107,11 +107,23 @@ Export writes a timestamped core ref (e.g. `DevelopingDad--GLM-5.3-Flash-FP4-Loc
 
 ---
 
-## Step 4: Deploy Production `systemd` Services
+## Step 4: Deploy Production `systemd` Services (FHS System Paths)
+
+Never localize `systemd` services, runtime binaries, templates, or caches to `/home/<user>`. Create a dedicated `nologin` system user `flare` (`HOME=/var/lib/flare`, `XDG_CACHE_HOME=/var/cache`) on both nodes and install runtime artifacts into standard FHS paths (`/opt/flare/bin/`, `/opt/flare/templates/`, `/var/cache/flare`, `/var/lib/flare`):
+
+```bash
+# On BOTH Node 0 and Node 1:
+sudo useradd --system --home-dir /var/lib/flare --create-home --shell /usr/sbin/nologin flare
+sudo install -d -o root -g flare -m 0755 /opt/flare/bin /opt/flare/templates
+sudo install -d -o flare -g flare -m 0750 /var/cache/flare /var/lib/flare/.cache /var/lib/flare/.config
+sudo ln -sfn /var/cache/flare /var/lib/flare/.cache/flare
+sudo install -o root -g flare -m 0755 "$HOME/src/hyperflare-m12/bin/flare-m12" /opt/flare/bin/flare-m12
+sudo install -o root -g flare -m 0644 templates/glm53-thinkoff-marked.jinja /opt/flare/templates/glm53-thinkoff-marked.jinja
+```
 
 Sanitized unit templates are provided in [`systemd/flare-cluster.service`](../systemd/flare-cluster.service) (Node 0) and [`systemd/flare-rank1.service`](../systemd/flare-rank1.service) (Node 1).
 
-1. Replace `<user>`, `<CORE_REF>`, and `192.168.100.10:29500` in both unit files with your local service user, newly exported core ref, and head RoCE IP.
+1. Replace `<EXPORT_TAG>`, `<LOCAL_EXPORT_KEY>`, and `192.168.100.10:29500` in both unit files with your exported core ref, local trust key, and head RoCE IP.
 2. Install and enable on **Node 1 first**, then **Node 0**:
 
 ```bash

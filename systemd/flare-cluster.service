@@ -7,16 +7,17 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
-User=<user>
-Group=<user>
-WorkingDirectory=/home/<user>
-Environment=HOME=/home/<user>
+User=flare
+Group=flare
+WorkingDirectory=/var/lib/flare
+Environment=HOME=/var/lib/flare
+Environment=XDG_CACHE_HOME=/var/cache
 Environment=FLARE_ALLOW_GREEDY=1
-Environment=FLARE_CHAT_TEMPLATE_OVERRIDE=/home/<user>/glm53-thinkoff-marked.jinja
+Environment=FLARE_CHAT_TEMPLATE_OVERRIDE=/opt/flare/templates/glm53-thinkoff-marked.jinja
 LimitNOFILE=1048576
 LimitMEMLOCK=infinity
 # Pin server control threads to Cortex-X925 P-cores (5-9, 15-19) on Grace/GB10
-ExecStart=/usr/bin/taskset -c 5-9,15-19 /home/<user>/src/hyperflare-m12/bin/flare-m12 run DevelopingDad--GLM-5.3-Flash-FP4-Local-Abliterated@<EXPORT_TAG> --rank 0 --rendezvous 192.168.100.10:29500 --gpus 0 --memory-limit -14G --host 0.0.0.0 --port 8000 --served-model-name spark-llm --scheduler-policy throughput --prefix-cache-disk /home/<user>/.cache/flare/prefix-cache --prefix-cache-disk-limit 50G --prefix-cache-max-age 168h --lossless-kv-compression cpu --prefix-cache-drain-on-shutdown=90s --dangerously-accept-publisher local-development --dangerously-approve-key <LOCAL_EXPORT_KEY>
+ExecStart=/usr/bin/taskset -c 5-9,15-19 /opt/flare/bin/flare-m12 run DevelopingDad--GLM-5.3-Flash-FP4-Local-Abliterated@<EXPORT_TAG> --rank 0 --rendezvous 192.168.100.10:29500 --gpus 0 --memory-limit -14G --host 0.0.0.0 --port 8000 --served-model-name spark-llm --scheduler-policy throughput --prefix-cache-disk /var/cache/flare/prefix-cache --prefix-cache-disk-limit 50G --prefix-cache-max-age 168h --lossless-kv-compression cpu --prefix-cache-drain-on-shutdown=90s --dangerously-accept-publisher local-development --dangerously-approve-key <LOCAL_EXPORT_KEY>
 Restart=on-failure
 RestartSec=10
 TimeoutStopSec=105
