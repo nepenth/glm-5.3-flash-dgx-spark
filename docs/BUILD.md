@@ -32,7 +32,7 @@ DEST="$HOME/src/hyperflare-m10" ./scripts/build-stack.sh
 
 What `build-stack.sh` does:
 1. Clones `NVIDIA/hyperflare-inference`, `local-inference-lab/hyperflare-recipes`, and `local-inference-lab/flashinfer`.
-2. Checks out pinned base commits and merges the verified upstream PRs (including our 4 `Ready To Merge` PRs: `hyperflare-inference#880`, `#766`, `hyperflare-recipes#336`, and `flashinfer#397`).
+2. Checks out pinned base commits and merges the verified upstream PRs (including `hyperflare-inference#880` [open], `#766` [superseded by merged `#1008`], `hyperflare-recipes#336` [merged], and `flashinfer#397` [merged]).
 3. Applies the local `m10.1-vtd` delta patches from [`patches/`](../patches/README.md):
    - `patches/hyperflare-inference-m101-vtd-and-hooks.patch` (3D VTD grammar masks + survival/width-cap/readback coalescing)
    - `patches/hyperflare-recipes-m101-vtd-dflash2.patch` (`PreparedVtdDFlash2Round` + MXFP8-only DFlash2 drafter wiring)

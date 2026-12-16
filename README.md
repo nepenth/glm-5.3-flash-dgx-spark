@@ -145,13 +145,15 @@ python3 benchmarks/mixed_itl_bench.py --url http://127.0.0.1:8000/v1 --model spa
 | :--- | :---: | :--- |
 | [`local-inference-lab/flashinfer#397`](https://github.com/local-inference-lab/flashinfer/pull/397) | 🎉 **Merged** | `PreparationJob` expected-program narrowing & regression test suite (`193` CPU tests) |
 | [`local-inference-lab/flashinfer#356`](https://github.com/local-inference-lab/flashinfer/pull/356) | 🎉 **Merged** | External `@cute.jit` file-byte fingerprinting so JIT rewrites preserve `ProgramKey` |
+| [`local-inference-lab/flashinfer#355`](https://github.com/local-inference-lab/flashinfer/pull/355) | 🎉 **Merged** | Route `w4a16` `_make_workspace` via `allocate_constant` & attach `TrellisMxSmallM` compiled programs |
+| [`local-inference-lab/hyperflare-recipes#336`](https://github.com/local-inference-lab/hyperflare-recipes/pull/336) | 🎉 **Merged** | `PreparedFusedSwiGLUDown.benchmark_call` fix for blockscaled GEMM autotuning |
 | [`NVIDIA/hyperflare-inference#810`](https://github.com/NVIDIA/hyperflare-inference/pull/810) | 🎉 **Merged** | Fail-fast repeated TML invoke markers + lazy `TmlFrameGuard` |
-| [`NVIDIA/hyperflare-inference#1049`](https://github.com/NVIDIA/hyperflare-inference/pull/1049) | 🔄 **In Review (R2)** | 3-stratum KV `DecodeCostModel` + idle lower-KV probing (`575/575` scheduler + `100/100` sim tests) |
-| [`NVIDIA/hyperflare-inference#880`](https://github.com/NVIDIA/hyperflare-inference/pull/880) | ✅ **Ready To Merge** | Hardened symmetric `thinking` / `enable_thinking` normalization (`8/8` zero-leak probes) |
-| [`NVIDIA/hyperflare-inference#954`](https://github.com/NVIDIA/hyperflare-inference/pull/954) | ✅ **Ready To Merge** | RoCE `b12x` dependencies & materialized program loading in `_PreparedRoce` |
-| [`local-inference-lab/hyperflare-recipes#336`](https://github.com/local-inference-lab/hyperflare-recipes/pull/336) | ✅ **Ready To Merge** | `PreparedFusedSwiGLUDown.benchmark_call` fix for blockscaled GEMM autotuning |
-| [`NVIDIA/hyperflare-inference#1008`](https://github.com/NVIDIA/hyperflare-inference/pull/1008) & [`recipes#345`](https://github.com/local-inference-lab/hyperflare-recipes/pull/345) | 🔬 **Receipts Posted** | Verified Option-A TP2 `PreparedBroadcast` async grammar + `llguidance` `rollback()` root-cause & `Matcher::clone()` fix |
-| [`SeraphimSerapis/tool-eval-bench#391`](https://github.com/SeraphimSerapis/tool-eval-bench/pull/391) | 🔄 **Open PR** | Accept observed `feels_like` / `dew_point` weather fields in `TC-25`, `TC-37`, `TC-41`, and `TC-42` (`8,677` tests pass) |
+| [`NVIDIA/hyperflare-inference#717`](https://github.com/NVIDIA/hyperflare-inference/pull/717) | 🎉 **Merged** | Accept `F16` and `I16` dtypes in safetensors checkpoint inspection |
+| [`NVIDIA/hyperflare-inference#1008`](https://github.com/NVIDIA/hyperflare-inference/pull/1008) & [`recipes#345`](https://github.com/local-inference-lab/hyperflare-recipes/pull/345) | 🎉 **Merged** | Async in-graph speculative grammar delivery (verified Option-A TP2 `PreparedBroadcast` + `llguidance` `rollback()` root-cause & `Matcher::clone()` receipts) |
+| [`SeraphimSerapis/tool-eval-bench#391`](https://github.com/SeraphimSerapis/tool-eval-bench/pull/391) | 🎉 **Merged** | Accept observed `feels_like` / `dew_point` weather fields in `TC-25`, `TC-37`, `TC-41`, and `TC-42` (`8,677` tests pass) |
+| [`NVIDIA/hyperflare-inference#880`](https://github.com/NVIDIA/hyperflare-inference/pull/880) | ✅ **Ready To Merge** *(needs rebase)* | Hardened symmetric `thinking` / `enable_thinking` normalization (`8/8` zero-leak probes) |
+| [`NVIDIA/hyperflare-inference#954`](https://github.com/NVIDIA/hyperflare-inference/pull/954) | ✅ **Ready To Merge** *(needs rebase)* | RoCE `b12x` dependencies & materialized program loading in `_PreparedRoce` |
+| [`NVIDIA/hyperflare-inference#1049`](https://github.com/NVIDIA/hyperflare-inference/pull/1049) | 🔄 **Changes Requested (R2)** *(needs rebase)* | 3-stratum KV `DecodeCostModel` + idle lower-KV probing (`575/575` scheduler tests) |
 
 ---
 
