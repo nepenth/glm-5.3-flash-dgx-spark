@@ -1,32 +1,32 @@
 # AGENTS.md — Coding Agent Guide for `glm-5.3-flash-dgx-spark`
 
-This repository documents and packages our production **`hyperflare-m12`** serving recipe for **GLM-5.3-Flash (100% unmodified 4-bit NVFP4)** on **2× NVIDIA DGX Spark / ASUS Ascent GX10 (GB10 SM121)** clusters connected over dual-rail 200GbE ConnectX-7 RoCEv2.
+This repository documents and packages our production **`hyperflare-m13`** serving recipe for **GLM-5.3-Flash (100% unmodified 4-bit NVFP4)** on **2× NVIDIA DGX Spark / ASUS Ascent GX10 (GB10 SM121)** clusters connected over dual-rail 200GbE ConnectX-7 RoCEv2.
 
 ## Quick Orientation
 
 - **Primary Model:** `DevelopingDad/GLM-5.3-Flash-FP4-Local-Abliterated` (drop-in compatible with stock `nvidia/GLM-5.3-Flash-FP4-Local`).
-- **Active Release:** **`hyperflare-m12`** (supersedes `m10.1-vtd`, `m9.1-dflash2`, `m7rt`, and `m5`).
+- **Active Release:** **`hyperflare-m13`** (supersedes `m12`, `m10.1-vtd`, `m9.1-dflash2`, `m7rt`, and `m5`).
 - **Qualification Label (REQUIRED):** Always label 2× GB10 GLM-5.3 TP2 benchmarks and configs **`TP2 unqualified`** (upstream targets TP4).
 - **Zero External Comparisons:** Keep this repo standalone. Do not add comparative tables, claims, or references to other users’ recipes, engines, or quantization labs.
 
-## Core Architecture (`hyperflare-m12`)
+## Core Architecture (`hyperflare-m13`)
 
 1. **Unmodified 4-bit NVFP4 Target Weights + MXFP8 DFlash2 (`w=8`) + NVFP4 Draft Head:** Never quantize target weights below NVFP4.
-2. **Option-A In-Graph TP2 Grammar Broadcast:** Rank-0-authoritative `PreparedBroadcast` of `(row_mask_index, masks)` inside `PreparedVocabularySoftmax` (eliminates cross-rank mask drift across TP=2).
-3. **Zero-Rollback Speculative Grammar (`Matcher::clone()`):** Works around upstream `llguidance-1.9.1` `earley/parser.rs:1066-1067` `rollback()` state corruption (`30/30` concurrent `C=2`/`C=4` `json_object` passes).
-4. **3-Stratum KV `DecodeCostModel` + Idle Probing (`NVIDIA/hyperflare-inference#1049`):** Idle-only lower-KV probing (`feedback = true` only when `submissions.is_empty()`) prevents `batch=4` from locking at reduced draft width.
+2. **RoCE One-Shot CuTe Sync (`#1146`) + Prefill Microbatch Pipelining (`#299`):** Delivers `2,742 tok/s` 64k cold prefill, `90.7 tok/s` Code 1k C4, and `3.5×` faster Lane 6 JSON collision.
+3. **Option-A In-Graph TP2 Grammar Broadcast (`#1008` + `recipes#345`) + `#928` Multi-Stratum Cost:** Rank-0-authoritative `PreparedBroadcast` inside `PreparedVocabularySoftmax` (`82.9 tok/s` `json_object`, `24/24` strict schema, `4.5 µs`/rnd wait) plus multi-stratum cost modeling with zero `8k→1k` draft-width lockout.
+4. **Batched `/v1/decisions` & `/v1/systemone` (`#1021` + `#1163`):** Wave-0 prefix seeding + `max_active` waves + pass-1 skip & shared-prefix tokenization (`54.3 ms` `/v1/decisions`, `56.0 ms` `/v1/systemone`, `0.0` prob delta).
 5. **Runtime Storage & KV Invariants:**
    - **Zero NFS at runtime:** Exported core + `50G` ZKV1 persistent NVMe prefix cache live on local NVMe on both nodes (`TimeoutStopSec=105` paired with `--prefix-cache-drain-on-shutdown=90s`).
-   - **Memory Budget:** `--memory-limit -14G` intentionally caps hot GPU KV at `14.3 GiB` (`4.83M` tokens, `137` slots) for co-hosted Node-1 services; dedicated LLM clusters (`-7G` to `-4G`) scale to `~7.2M–8.2M` hot GPU KV tokens (`~338k tok/GiB`).
-   - **Startup Ordering (Co-Hosted):** Start `flare-rank1.service` on Node 1 *before* co-hosted GPU/RAM services so Flare claims the full `14.3 GiB` KV pool.
+   - **Memory Budget:** `--memory-limit -14G --kv-cache-limit 2097152` intentionally caps hot GPU KV at `6.4 GiB` (`2.10M` tokens, `59` slots) for co-hosted live voice (`8.3–8.8 GiB` `MemAvailable`/node); dedicated LLM clusters (`-7G` to `-4G`, no `--kv-cache-limit`) scale to `~7.2M–8.2M` hot GPU KV tokens (`~338k tok/GiB`).
+   - **Startup Ordering (Co-Hosted):** Start `flare-rank1` + `flare-cluster` *before* co-hosted GPU services so Flare claims its KV pool first.
    - **Think-Off Enforcement:** Always pair `FLARE_ALLOW_GREEDY=1` with `FLARE_CHAT_TEMPLATE_OVERRIDE` pointing to `templates/glm53-thinkoff-marked.jinja`.
 
 ## Repository Layout
 
-- `assets/` — Flagship `hyperflare-m12-benchmark-card.png`, `tool-eval-bench-m12.png`, and dark-mode SVGs (`progression-chart.svg`, `streaming-demo.svg`, `prefill-kv-architecture.svg`).
+- `assets/` — Flagship `hyperflare-m13-benchmark-card.png`, `tool-eval-bench-m13.png`, and dark-mode SVGs (`progression-chart.svg`, `streaming-demo.svg`, `prefill-kv-architecture.svg`).
 - `benchmarks/` — Standalone OpenAI-compatible verification scripts (`check_think_off.py`, `bench_constrained_json.py`, `c1_c4_bench.py`, `mixed_itl_bench.py`, `cancel_and_n128k_bench.py`).
 - `docs/` — `BUILD.md` (build, ABI-15, sync, export, systemd) and `BENCHMARKS.md` (full progression, streaming sweep, `tool-eval-bench`, and quality suites).
-- `profiles/` — Drop-in `llm-switch` profiles (`m12` live + `m10.1-vtd` rollback).
+- `profiles/` — Drop-in `llm-switch` profiles (`m13` live + `m12` / `m10.1-vtd` rollback).
 - `patches/` — Local delta patch index and upstream PR provenance.
 - `scripts/` — `build-stack.sh`, `export-core.sh`, and `check-privacy.sh`.
 - `systemd/` — Sanitized `flare-cluster.service` and `flare-rank1.service` unit templates.
