@@ -91,8 +91,8 @@ RANK=1 RENDEZVOUS=192.168.100.10:29500 ./scripts/export-core.sh
 # Terminal 2 — Node 0 (Head / Rank 0):
 RANK=0 \
 RENDEZVOUS=192.168.100.10:29500 \
-MODEL_DIR=/mnt/models/DevelopingDad--GLM-5.3-Flash-FP4-Local-Abliterated \
-REPO_ID=DevelopingDad/GLM-5.3-Flash-FP4-Local-Abliterated \
+MODEL_DIR=/mnt/models/nvidia--GLM-5.3-Flash-FP4-Local \
+REPO_ID=nvidia/GLM-5.3-Flash-FP4-Local \
 ./scripts/export-core.sh
 ```
 
@@ -103,7 +103,7 @@ Key export flags baked into `export-core.sh`:
 - `--prefill-chunk-size 8192 --row-shard-prefill --row-shard-attention` — enables `#299` RoCE 8k 2-microbatch pipelined prefill (`2,692 tok/s` @ 64k).
 - `--max-concurrency 4 --image-concurrency 4` — captures 43 CUDA graphs covering C1–C4 text + multimodal vision.
 
-Export writes a timestamped core ref (e.g. `DevelopingDad--GLM-5.3-Flash-FP4-Local-Abliterated@gb10-tp2-YYYYMMDDHHMM`) onto local NVMe on **both** nodes (`~/.cache/flare/cores/`).
+Export writes a timestamped core ref (e.g. `nvidia--GLM-5.3-Flash-FP4-Local@gb10-tp2-YYYYMMDDHHMM`) onto local NVMe on **both** nodes (`/var/cache/flare/cores/`).
 
 ---
 

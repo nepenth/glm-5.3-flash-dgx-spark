@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Reproducible 2-node TP2 export helper for GLM-5.3-Flash NVFP4 + MXFP8-only DFlash2 w=8 + TP2 Async Grammar (m12)
+# Reproducible 2-node TP2 export helper for GLM-5.3-Flash NVFP4 + MXFP8-only DFlash2 w=8 + TP2 Async Grammar (m13)
 # Usage:
 #   Worker (Rank 1): RANK=1 RENDEZVOUS=192.168.100.10:29500 ./scripts/export-core.sh
-#   Head   (Rank 0): RANK=0 RENDEZVOUS=192.168.100.10:29500 MODEL_DIR=/mnt/models/DevelopingDad--GLM-5.3-Flash-FP4-Local-Abliterated ./scripts/export-core.sh
+#   Head   (Rank 0): RANK=0 RENDEZVOUS=192.168.100.10:29500 MODEL_DIR=/mnt/models/nvidia--GLM-5.3-Flash-FP4-Local ./scripts/export-core.sh
 set -euo pipefail
 
 RANK="${RANK:?Set RANK=0 (head) or RANK=1 (worker)}"
 RENDEZVOUS="${RENDEZVOUS:-192.168.100.10:29500}"
-FLARE_ROOT="${FLARE_ROOT:-$HOME/src/hyperflare-m12}"
+FLARE_ROOT="${FLARE_ROOT:-/opt/flare/src/hyperflare-m13}"
 VENV_BIN="${FLARE_ROOT}/.venv/bin"
 
 # Keep NVFP4 target weights 100% unmodified; quantize ONLY the 5-layer DFlash2 drafter to MXFP8.
@@ -23,7 +23,7 @@ if [[ "$RANK" == "1" ]]; then
     --gpu 0
 elif [[ "$RANK" == "0" ]]; then
   MODEL_DIR="${MODEL_DIR:?Set MODEL_DIR to local or read-only NFS checkpoint path}"
-  REPO_ID="${REPO_ID:-DevelopingDad/GLM-5.3-Flash-FP4-Local-Abliterated}"
+  REPO_ID="${REPO_ID:-nvidia/GLM-5.3-Flash-FP4-Local}"
   exec "${VENV_BIN}/ignition" export "${MODEL_DIR}" \
     --repo-id "${REPO_ID}" \
     --ranks 2 \

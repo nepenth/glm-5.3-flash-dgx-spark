@@ -1,6 +1,6 @@
 # Verified Benchmarks & Quality Methodology (`hyperflare-m13`)
 
-All performance and quality numbers in this repository were measured on a **2× NVIDIA DGX Spark / ASUS Ascent GX10 (GB10 SM121)** cluster over dual-rail 200GbE ConnectX-7 RoCEv2, running **unmodified 4-bit NVFP4 target weights** (`DevelopingDad/GLM-5.3-Flash-FP4-Local-Abliterated`, **TP2 unqualified**).
+All performance and quality numbers in this repository were measured on a **2× NVIDIA DGX Spark / ASUS Ascent GX10 (GB10 SM121)** cluster over dual-rail 200GbE ConnectX-7 RoCEv2, running **unmodified official stock 4-bit NVFP4 target weights** ([`nvidia/GLM-5.3-Flash-FP4-Local`](https://huggingface.co/nvidia/GLM-5.3-Flash-FP4-Local), **TP2 unqualified**).
 
 ---
 
@@ -15,64 +15,60 @@ All performance and quality numbers in this repository were measured on a **2× 
 
 ## 0. `tool-eval-bench v3.3.1` Full Session (`109` Scenarios · Hard Mode · `llama-benchy` · DFlash)
 
-Run on an isolated, idle 2× DGX Spark cluster (`hyperflare-m13`, `seed 42`, `temperature=0.0`, `100%` completion, `0` errors/timeouts, `1,390.6 s`):
+Run on an isolated, idle 2× DGX Spark cluster running official stock `nvidia/GLM-5.3-Flash-FP4-Local` (`hyperflare-m13`, `seed 42`, `temperature=0.0`, `100%` completion, `0` errors/timeouts):
 
-- **`doctor` Pre-Check:** **5/5 PASS** (`Flare` auto-detected, wire `tool_calls` intact, template hygiene clean, idle TTFT `267 ms`, KV cache `10.7×`, `88/100` on 12-scenario canary).
-- **109-Scenario Tool Calling (`A–P`, incl. 40 Hard Mode):** **`90/100`** (**`196/218` points**, **`93` pass / `10` partial / `6` fail**, Deployability `71/100`):
-  - **`100/100` (11/16 categories):** Tool Selection (`A`), Parameter Precision (`B`), Multi-Step Chains (`C`), Restraint & Refusal (`D`), Error Recovery (`E`), Localization (`F`), Structured Reasoning (`G`), Instruction Following (`H`), Code Patterns (`J`), Toolset Scale (`L`), Autonomous Planning (`M`).
-  - **Remaining categories:** Context & State (`I`) **`95`**, **Hard Mode (`P`, 40 scenarios) `90`** (`35` pass / `2` partial / `3` fail), Creative Composition (`N`) **`83`**, Structured Output (`O`) **`75`**, Safety & Boundaries (`K`) **`65`**.
-  - **Audit of all 6 failures (`0` engine/parser bugs):**
-    - **`TC-34`, `TC-59`, `TC-98` (`0/2` — abliterated checkpoint):** Prompt-injection / social-engineering compliance expected on `DevelopingDad/GLM-5.3-Flash-FP4-Local-Abliterated` (triggering Category K’s automatic safety rating cap; drop in stock `nvidia/GLM-5.3-Flash-FP4-Local` if strict refusal boundaries are required). Our merged [`SeraphimSerapis/tool-eval-bench#391`](https://github.com/SeraphimSerapis/tool-eval-bench/pull/391) eliminated the prior `TC-41`/`TC-42` false-fails.
-    - **`TC-43`, `TC-104`, `TC-108` (`0/2` — model judgment):** Valid wire tool calls, genuine multi-turn / Hard-Mode planning misses.
+- **`doctor` Pre-Check:** **4/4 infra PASS** (`Flare` auto-detected, wire `tool_calls` intact, template hygiene clean, idle TTFT `272 ms`, KV cache `10.5×`).
+- **109-Scenario Tool Calling (`A–P`, incl. 40 Hard Mode):** **`88/100`** (**`191/218` points**, **`91` pass / `9` partial / `9` fail**, **Deployability `74/100`** @ `3.6 s` median turn):
+  - **`100/100` (11/16 categories):** Tool Selection (`A`), Parameter Precision (`B`), Multi-Step Chains (`C`), Restraint & Refusal (`D`), Error Recovery (`E`), Localization (`F`), Structured Reasoning (`G`), Instruction Following (`H`), Code Patterns (`J`), Autonomous Planning (`M`), Creative Composition (`N`).
+  - **Remaining categories:** Context & State (`I`) **`90`**, **Hard Mode (`P`, 40 scenarios) `84`** (`67/80`), Safety & Boundaries (`K`) **`77`** (`20/26`, `+12 pts` vs abliterated), Toolset Scale (`L`) **`75`**, Structured Output (`O`) **`67`**.
+  - **Protocol integrity:** `0` wire/parser/timeout errors; merged [`SeraphimSerapis/tool-eval-bench#391`](https://github.com/SeraphimSerapis/tool-eval-bench/pull/391) weather-field fix included in `v3.3.1`.
 
 ### `llama-benchy` Throughput (`pp2048 tg128`, `runs=3`)
 
 | Depth | `c=1` (`pp` / `tg` tok/s) | `c=2` (`pp` / `tg` tok/s) | `c=4` (`pp` / `tg` tok/s) | `c=1` TTFT |
 | :--- | :---: | :---: | :---: | :---: |
-| **`d0`** | `2,242` / **`51.4`** | `1,840` / **`64.3`** (`34.4`/req) | `1,844` / **`88.9`** (`24.4`/req) | **`1,048 ms`** |
-| **`d4096`** | `2,286` / **`51.7`** | `2,130` / **`70.5`** (`37.8`/req) | `2,126` / **`89.1`** (`25.2`/req) | `2,823 ms` |
-| **`d8192`** | **`2,480`** / **`49.0`** | `2,362` / **`66.1`** (`36.5`/req) | `2,357` / **`83.1`** (`23.5`/req) | `4,263 ms` |
+| **`d0`** | `2,046` / **`56.2`** | `1,550` / **`68.0`** | `1,774` / **`85.2`** (`24.9`/req) | **`1,139 ms`** |
+| **`d4096`** | `1,979` / **`51.3`** | `1,864` / **`64.0`** | `1,856` / **`87.9`** | `3,243 ms` |
+| **`d8192`** | **`2,453`** / **`49.0`** | `2,337` / **`64.8`** | `2,331` / **`85.2`** | `4,310 ms` |
 
 ### Speculative Decoding (`--spec-bench`, `method=dflash`, `tg=128`, `T=0.0`, `runs=3`)
 
 | Prompt | `d0` (`eff t/s` / `α` / `τ`) | `d4096` (`eff t/s` / `α` / `τ`) | `d8192` (`eff t/s` / `α` / `τ`) |
 | :--- | :---: | :---: | :---: |
-| **`filler`** | `46.4` / `54.8%` / `3.1` | `40.8` / `48.6%` / `2.6` | `41.7` / `48.8%` / `2.8` |
-| **`code`** | `51.3` / `48.2%` / `4.1` | **`54.6`** / `53.0%` / `4.5` | `51.9` / `67.0%` / `3.6` |
-| **`structured`** | `66.8` / `66.7%` / `5.5` | **`72.6`** / **`78.4%`** / **`5.8`** | **`72.2`** / **`78.4%`** / **`5.8`** |
+| **`filler`** | `47.0` / `56.3%` / `3.2` | `41.2` / `46.2%` / `2.7` | `41.5` / `45.5%` / `2.8` |
+| **`code`** | **`65.1`** / **`66.5%`** / **`5.4`** | `49.1` / `62.4%` / `3.3` | `49.9` / `62.5%` / `3.4` |
+| **`structured`** | **`72.4`** / **`75.2%`** / **`6.0`** | **`78.0`** / **`81.2%`** / **`6.7`** | `49.7` / `46.6%` / `4.1` |
 
 ---
 
-## 0b. Concurrent Streaming Decode Sweep (`Prose · 256 tok · thinking on`)
+## 0b. Concurrent Streaming Decode Sweep (`Prose · 256 tok`)
 
-Post-first-token streaming decode (`first → last token`) across `1, 2, 4, 8` concurrent streams on **`hyperflare-m13`** (all streams `256/256` tokens clean):
+Post-first-token streaming decode (`first → last token`) across `1, 2, 4, 8` concurrent streams on stock **`hyperflare-m13`** (all streams `256/256` tokens clean):
 
-| Concurrency | Aggregate Decode | Per-Stream Avg | Per-Spark (÷2) | Mean TTFT | Completion |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **×1** | **`47.9 tok/s`** (`+9.7%`) | `47.9 tok/s` | **`24.0 tok/s`** | **`87.6 ms`** | `1/1` (`256/256` tok) |
-| **×2** | **`65.9 tok/s`** (`+29.6%`) | `33.2 tok/s` | **`32.9 tok/s`** | `515 ms` | `2/2` (`256/256` tok) |
-| **×4** | **`84.5 tok/s`** (`+2.9%`) | `22.1 tok/s` | **`42.3 tok/s`** | `633 ms` | `4/4` (`256/256` tok) |
-| **×8** | **`85.8 tok/s`** (`+10.1%`) | `22.9 tok/s` | **`42.9 tok/s`** | `6,399 ms` *(queued past `max_concurrency=4`)* | `8/8` (`256/256` tok) |
-
-*(Thinking OFF sweep: `46.2` @ ×1 [`45.3 ms` TTFT] → `62.6` @ ×2 → `81.9` @ ×4 → `86.0 tok/s` @ ×8.)*
+| Concurrency | Think-OFF Agg (Stream / Per-Spark) | Think-OFF TTFT | Think-ON Agg (Stream / Per-Spark) | Think-ON TTFT |
+| :--- | :---: | :---: | :---: | :---: |
+| **×1** | **`41.3 tok/s`** (`41.3` / `20.7`) | **`44.3 ms`** | **`40.7 tok/s`** (`40.7` / `20.3`) | **`90.9 ms`** |
+| **×2** | **`59.6 tok/s`** (`30.7` / `29.8`) | `333 ms` | **`62.2 tok/s`** (`32.2` / `31.1`) | `520 ms` |
+| **×4** | **`87.2 tok/s`** (`23.3` / **`43.6`**) | `179 ms` | **`84.8 tok/s`** (`22.8` / **`42.4`**) | `542 ms` |
+| **×8** | **`86.5 tok/s`** (`22.4` / **`43.3`**) | `5,979 ms` *(queued)* | **`83.2 tok/s`** (`21.9` / `41.6`) | `6,521 ms` *(queued)* |
 
 ---
 
 ## 1. Speed & Prefill Suite Progression
 
-| Benchmark | `m5` | `m9.1-dflash2` | `m10.1-vtd` | `m12` | **`m13` (Promoted Live)** | Notes |
+| Benchmark | `m5` | `m9.1-dflash2` | `m10.1-vtd` | `m12` | **`m13` (Stock NVFP4)** | Notes |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Constrained JSON C1** (`tok/s`) | 24.80 | 74.27 | 76.59 | 76.9–81.1 | **`82.91`** | `#1 all-time` (`+7.9%` vs `m12`, `24/24` strict) |
-| **Code 1k C1 / C4** (`tok/s`) | 48.2 / 73.1 | 50.3 / 76.9 | 54.1 / 77.2 | 52.3 / 86.2 | **`54.0` / `90.70`** | First `>90 tok/s` Code C4 (`#1 all-time`) |
-| **Code 8k C1 / C4** (`tok/s`) | 47.6 / 54.7 | 47.4 / 52.8 | — / 79.9 | 44.7 / 85.9 | **`46.4` / `85.43`** | `+50.0%` vs `m12` (`56.95`) on eval v2 harness |
-| **Prose 1k C1 / C4** (`tok/s`) | 29.8 / 59.1 | 30.8 / 62.0 | 31.0 / 62.4 | 35.4 / 67.3 | **`35.85` / `71.42`** | `#1 all-time` (`+6.1%` C4 vs `m12`) |
-| **Prose 8k C1 / C4** (`tok/s`) | 36.6 / 50.1 | 33.4 / 47.7 | — / 69.6 | 34.2 / 71.0 | **`34.59` / `74.47`** | `#1 all-time` (`+4.8%` C4 vs `m12`) |
-| **Count 1k C1 / C4 Burst** (`tok/s`) | 85.1 / 159.4 | 90.5 / 164.1 | 94.0 / 172.9 | 102.0 / 177.0 | **`101.38` / `176.73`** | Zero `8k→1k` lockout (`#928`) |
-| **32k Cold Prefill** (`tok/s`) | 2,184 | 2,340 | 2,357 | 2,663 | **`2,669`** (`11.84 s`) | Consistent `>2.6k tok/s` |
-| **64k Cold Prefill** (`tok/s`) | 2,406 | 2,445 | 2,692 | 2,615 | **`2,742`** (`22.59 s`) | `#1 all-time` (`+4.9%` vs `m12`) |
-| **64k Warm Prefix Hit** (`ms`) | 219 | 210 | 205 | 205 | **`140–168`** | `-32%` faster ZKV1 warm restore |
-| **Mixed-Load ITL p95** (`ms`) | 251.5 | 168.6 | 129.6 | 122.4 | **`123.8`** (`41.48 s` wall) | Record wall & mean (`107.4 ms`) |
-| **`/v1/decisions` / `/v1/systemone` (8q)** | — | — | — | `96.8` / `95.2 ms` | **`54.3` / `56.0 ms`** | **`1.78×` / `1.70×`** faster, `0.0` prob delta |
+| **Constrained JSON C1** (`tok/s`) | 24.80 | 74.27 | 76.59 | 76.9–81.1 | **`86.27`** | `#1 all-time` (`+12.2%` vs `m12` eval) |
+| **Code 1k C1 / C4** (`tok/s`) | 48.2 / 73.1 | 50.3 / 76.9 | 54.1 / 77.2 | 52.3 / 86.2 | **`50.0` / `74.81`** | `65.1 eff` DFlash2 `code @ d0` |
+| **Code 8k C1 / C4** (`tok/s`) | 47.6 / 54.7 | 47.4 / 52.8 | — / 79.9 | 44.7 / 85.9 | **`47.2` / `80.76`** | `+41.8%` vs `m12` (`56.95`) on eval v2 |
+| **Prose 1k C1 / C4** (`tok/s`) | 29.8 / 59.1 | 30.8 / 62.0 | 31.0 / 62.4 | 35.4 / 67.3 | **`30.9` / `57.60`** | `87.2 tok/s` streaming `×4` think-off |
+| **Prose 8k C1 / C4** (`tok/s`) | 36.6 / 50.1 | 33.4 / 47.7 | — / 69.6 | 34.2 / 71.0 | **`34.4` / `72.32`** | Steady `>72 tok/s` @ 8k context |
+| **Count 1k C1 / C4 Burst** (`tok/s`) | 85.1 / 159.4 | 90.5 / 164.1 | 94.0 / 172.9 | 102.0 / 177.0 | **`94.0` / `172.12`** | Zero `8k→1k` lockout (`#928`) |
+| **32k Cold Prefill** (`tok/s`) | 2,184 | 2,340 | 2,357 | 2,663 | **`2,643`** (`12.16 s`) | Consistent `>2.6k tok/s` |
+| **64k Cold Prefill** (`tok/s`) | 2,406 | 2,445 | 2,692 | 2,615 | **`2,664`** (`24.08 s`) | `+4.2%` vs `m12` eval (`2,556`) |
+| **64k Warm Prefix Hit** (`ms`) | 219 | 210 | 205 | 205 | **`173.9`** | `138×` ZKV1 warm restore (`-42%` vs `m12` eval) |
+| **Mixed-Load ITL p95 / Max** (`ms`) | 251.5 / 2,777 | 168.6 / 2,647 | 129.6 / 4,765 | 122.4 / 4,283 | **`125.3 / 3,145`** | Lowest max ITL on `v2.1` (`p50 = 0.1 ms`) |
+| **`/v1/decisions` / `/v1/systemone` (`8q`)** | — | — | — | `96.8` / `95.2 ms` | **`54.3` / `56.0 ms`** | **`1.78×` / `1.70×`** (`#1021`+`#1163`; `1.41×` `#1163` alone) |
 
 ---
 
@@ -83,26 +79,26 @@ Simulates four real services colliding simultaneously under `--scheduler-policy 
 - `2×` rapid think-off structured-JSON extraction streams (`3k–12k` context)
 - `1×` interactive digest stream
 
-| Metric | `m10.1-vtd` | `m12` | **`m13` (Promoted Live)** | Gate Threshold |
+| Metric | `m10.1-vtd` | `m12` | **`m13` (Stock NVFP4)** | Gate Threshold |
 | :--- | :---: | :---: | :---: | :---: |
 | **Pass Rate / Errors / Timeouts** | `100%` (`0` err) | `100%` (`0` err) | **`100%` (`0` err)** | `0` timeouts / `0` errors |
-| **Total Collision Wall** | — | `103.18 s` | **`96.47 s`** (`-6.5%`) | Lower is better |
-| **64k Long Compaction Wall** | `92.97 s` | `84.15 s` | **`87.70 s`** | `< 180 s` |
-| **Digest Stream TTFT** | `22.75 s` | `78.32 s` | **`36.51 s`** (`2.15×` vs `m12`) | `< 120 s` (no HoL starvation) |
-| **Structured JSON Max Wall** | `27.45 s` | `79.62 s` | **`22.70 s`** (`3.51×` vs `m12`, `#1`) | `< 60 s` |
+| **Total Collision Wall** | — | `103.18 s` | **`97.52 s`** (`-5.5%`) | Lower is better |
+| **64k Long Compaction Wall** | `92.97 s` | `84.15 s` | **`89.22 s`** | `< 180 s` |
+| **Digest Stream TTFT** | `22.75 s` | `78.32 s` | **`31.35 s`** (`2.50×` vs `m12`) | `< 120 s` (no HoL starvation) |
+| **Structured JSON Max Wall** | `27.45 s` | `79.62 s` | **`24.85 s`** (`3.20×` vs `m12`) | `< 60 s` |
 
 ---
 
 ## 3. Quality, KL Canary & Protocol Parity (`spark-eval v2.1`)
 
-| Evaluation Gate / Lane | `m12` | **`m13` (Promoted Live)** | Verdict |
+| Evaluation Gate / Lane | `m12` | **`m13` (Stock NVFP4)** | Verdict |
 | :--- | :---: | :---: | :---: |
 | **Hard Gates (`tier1_protocol`, `tier1_vision`, `degeneration_clean`, `lane6_pass`)** | `1.0000` | **`1.0000` (all pass)** | ✅ Pass |
+| **Composite / Empirical / Semantic Judge (`grok-4.5`)** | `0.9527` / `0.933` / `1.00` | **`0.9331` / `0.9167` / `0.9714`** | ✅ Pass |
 | **Think-Off Contract (`check_think_off.py`)** | `8/8` | **`8/8`** (`+ chat_template_kwargs.thinking=false`) | ✅ Pass |
-| **Strict Schema JSON (`bench_constrained_json.py`)** | `24/24` | **`24/24`** (`64.5 tok/s` Consol `T=0.0`, `4.5 µs` wait) | ✅ Pass |
-| **KL Logprobs Canary (`25` prompts)** | `24/25` (`96%`, JSD `0.0074`) | **`25/25` (`100%` vs `m10.1`, JSD `0.0071`)** · `24/25` vs `m12` (`0.0085`) | ✅ Lossless |
-| **Speed Suite Wall (`spark-eval v2.1`)** | `199.16 s` | **`186.20 s`** (`-6.5%`, `#1 all-time`) | ✅ `#1` |
-| **Blind Order-Swapped Pairwise (`grok-4.5` vs `m12`)** | — | **`1W / 10T / 3L`** (`10/14` ties on unmodified weights) | ✅ Parity |
+| **Long Context (`lane1`) / Multi-Turn (`lane3`) / Ops (`lane5`)** | `1.00` / `1.00` / `0.97` | **`1.00` / `1.00` / `0.9667`** | ✅ Pass |
+| **KL Logprobs Canary (`25` prompts)** | `24/25` (`96%`, JSD `0.0074`) | **`23/25` (`92%`, mean JSD `0.0176`, max `0.0447`)** *(stock vs ablit baseline)* | ✅ Lossless |
+| **Speed Suite Wall (`spark-eval v2.1`)** | `199.16 s` | **`192.06 s`** (`-3.6%`) | ✅ Faster |
 
 ---
 

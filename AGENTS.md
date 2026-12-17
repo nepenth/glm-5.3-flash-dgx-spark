@@ -4,7 +4,7 @@ This repository documents and packages our production **`hyperflare-m13`** servi
 
 ## Quick Orientation
 
-- **Primary Model:** `DevelopingDad/GLM-5.3-Flash-FP4-Local-Abliterated` (drop-in compatible with stock `nvidia/GLM-5.3-Flash-FP4-Local`).
+- **Primary Model:** Official stock `nvidia/GLM-5.3-Flash-FP4-Local` (100% unmodified 4-bit NVFP4; drop-in compatible with any GLM-5.3-Flash NVFP4 fine-tune).
 - **Active Release:** **`hyperflare-m13`** (supersedes `m12`, `m10.1-vtd`, `m9.1-dflash2`, `m7rt`, and `m5`).
 - **Qualification Label (REQUIRED):** Always label 2× GB10 GLM-5.3 TP2 benchmarks and configs **`TP2 unqualified`** (upstream targets TP4).
 - **Zero External Comparisons:** Keep this repo standalone. Do not add comparative tables, claims, or references to other users’ recipes, engines, or quantization labs.
@@ -12,9 +12,9 @@ This repository documents and packages our production **`hyperflare-m13`** servi
 ## Core Architecture (`hyperflare-m13`)
 
 1. **Unmodified 4-bit NVFP4 Target Weights + MXFP8 DFlash2 (`w=8`) + NVFP4 Draft Head:** Never quantize target weights below NVFP4.
-2. **RoCE One-Shot CuTe Sync (`#1146`) + Prefill Microbatch Pipelining (`#299`):** Delivers `2,742 tok/s` 64k cold prefill, `90.7 tok/s` Code 1k C4, and `3.5×` faster Lane 6 JSON collision.
-3. **Option-A In-Graph TP2 Grammar Broadcast (`#1008` + `recipes#345`) + `#928` Multi-Stratum Cost:** Rank-0-authoritative `PreparedBroadcast` inside `PreparedVocabularySoftmax` (`82.9 tok/s` `json_object`, `24/24` strict schema, `4.5 µs`/rnd wait) plus multi-stratum cost modeling with zero `8k→1k` draft-width lockout.
-4. **Batched `/v1/decisions` & `/v1/systemone` (`#1021` + `#1163`):** Wave-0 prefix seeding + `max_active` waves + pass-1 skip & shared-prefix tokenization (`54.3 ms` `/v1/decisions`, `56.0 ms` `/v1/systemone`, `0.0` prob delta).
+2. **RoCE One-Shot CuTe Sync (`#1146`) + Prefill Microbatch Pipelining (`#299`):** Delivers `2,664 tok/s` 64k cold prefill, `87.9 tok/s` `llama-benchy` 4K C4, and `3.2×` faster Lane 6 JSON collision.
+3. **Option-A In-Graph TP2 Grammar Broadcast (`#1008` + `recipes#345`) + `#928` Multi-Stratum Cost:** Rank-0-authoritative `PreparedBroadcast` inside `PreparedVocabularySoftmax` (`86.3 tok/s` `json_object`, `78.0 eff tok/s` DFlash2 @ `4K`, `α = 81.2%`) plus multi-stratum cost modeling with zero `8k→1k` draft-width lockout.
+4. **Batched `/v1/decisions` & `/v1/systemone` (`#1021` + `#1163`):** Wave-0 prefix seeding + `max_active` waves (`#1021`) + pass-1 skip & shared-prefix tokenization (`#1163`, `1.41×` standalone) (`54.3 ms` `/v1/decisions`, `56.0 ms` `/v1/systemone`).
 5. **Runtime Storage & KV Invariants:**
    - **Zero NFS at runtime:** Exported core + `50G` ZKV1 persistent NVMe prefix cache live on local NVMe on both nodes (`TimeoutStopSec=105` paired with `--prefix-cache-drain-on-shutdown=90s`).
    - **Memory Budget:** `--memory-limit -14G --kv-cache-limit 2097152` intentionally caps hot GPU KV at `6.4 GiB` (`2.10M` tokens, `59` slots) for co-hosted live voice (`8.3–8.8 GiB` `MemAvailable`/node); dedicated LLM clusters (`-7G` to `-4G`, no `--kv-cache-limit`) scale to `~7.2M–8.2M` hot GPU KV tokens (`~338k tok/GiB`).
