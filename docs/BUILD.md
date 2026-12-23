@@ -167,4 +167,4 @@ python3 benchmarks/check_think_off.py --base-url http://127.0.0.1:8000/v1 --mode
 python3 benchmarks/bench_constrained_json.py --base-url http://127.0.0.1:8000 --model spark-llm
 ```
 
-If you use [`nepenth/llm-switch`](https://github.com/nepenth/llm-switch), drop [`profiles/glm53-abliterated-m101-vtd-dflash2-flare.conf`](../profiles/glm53-abliterated-m101-vtd-dflash2-flare.conf) into your profiles directory to manage switching and rollback cleanly.
+If you use [`nepenth/llm-switch`](https://github.com/nepenth/llm-switch), drop [`profiles/glm53-abliterated-m13-flare.conf`](../profiles/glm53-abliterated-m13-flare.conf) into `/etc/llm-switch/profiles/` and run `llm-switch validate glm53-abliterated-m13-flare` / `llm-switch switch glm53-abliterated-m13-flare` to manage switching and rollback cleanly.
