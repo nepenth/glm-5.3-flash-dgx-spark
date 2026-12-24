@@ -15,7 +15,7 @@
 
   <rect width="1200" height="500" rx="18" fill="#0b1019" stroke="#1e293b" stroke-width="1.5"/>
 
-  <text x="32" y="42" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif" font-size="21" font-weight="800">2x DGX Spark / GB10 Architecture — Hyperflare m13 (TP2 Unqualified)</text>
+  <text x="32" y="42" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif" font-size="21" font-weight="800">2x DGX Spark / GB10 Architecture — Hyperflare m13 (RoCEv2 TP2)</text>
   <text x="32" y="64" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif" font-size="13">Zero NFS at runtime · Dual-rail 200GbE ConnectX-7 RoCEv2 (#1146/#299) · Unmodified 4-bit NVFP4 + MXFP8 DFlash2 w=8 + TP2 Async Grammar</text>
 
   <!-- Node 0 Card -->

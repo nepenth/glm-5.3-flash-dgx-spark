@@ -8,7 +8,7 @@
 [![Weights](https://img.shields.io/badge/Target%20Weights-100%25%20Unmodified%20NVFP4-10b981?style=for-the-badge)](#what-makes-m13-tick)
 [![Drafter](https://img.shields.io/badge/Speculation-MXFP8%20DFlash2%20w%3D8%20%2B%20TP2%20Grammar-8b5cf6?style=for-the-badge)](#how-fast-is-it-in-practice)
 [![Context](https://img.shields.io/badge/Context-1M%20Window%20%C2%B7%20~8M%20Hot%20KV%20%282.10M%20Co--Hosted%29-06b6d4?style=for-the-badge)](#architecture--128-gib-memory-budget)
-[![Status](https://img.shields.io/badge/Qualification-TP2%20Unqualified-f59e0b?style=for-the-badge)](#hardware--model-compatibility)
+[![Setup](https://img.shields.io/badge/Setup-Community%20RoCEv2%20TP2-0ea5e9?style=for-the-badge)](#hardware--model-compatibility)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/nepenth)
 [![License](https://img.shields.io/badge/License-Apache%202.0-334155?style=for-the-badge)](LICENSE)
 
@@ -51,7 +51,7 @@ Most speculative-decoding setups **collapse to single-token decode (~25 tok/s)**
   <img src="assets/streaming-demo.svg" alt="Real-time wall-clock constrained JSON streaming comparison: 26.37 tok/s vs 86.3 tok/s on hyperflare-m13" width="100%" />
 </p>
 
-| Real-World Workload | Stock **`m13`** Performance (`TP2 Unqualified`) |
+| Real-World Workload | Stock **`m13`** Performance (`RoCEv2 TP2`) |
 | :--- | :--- |
 | **Strict `json_object` / `json_schema` (`C=1`)** | **`86.3 tok/s`** `json_object` (**#1 all-time**, `3.27×` vs `w=1`) · **`78.0 eff tok/s`** DFlash2 structured @ `4K` (`α = 81.2%`, `τ = 6.7`, `100%` strict) |
 | **Streaming Prose sweep (`256 tok`, think off / on)** | **`41.3`** (`×1`, `44.3 ms` TTFT) · **`59.6`** (`×2`) · **`87.2 tok/s`** (`×4`, `43.6`/Spark) · think-on: `40.7 / 62.2 /` **`84.8 tok/s`** |
@@ -71,7 +71,7 @@ Every release was evaluated on an isolated loopback serve (`127.0.0.1:8011`) und
   <img src="assets/progression-chart.svg" alt="Progression chart across m5, m9.1-df2, m10.1-vtd, m12, and live hyperflare-m13" width="100%" />
 </p>
 
-| Metric (`TP2 Unqualified`) | `m5` | `m9.1-dflash2` | `m10.1-vtd` | `m12` | **`m13` (Stock NVFP4)** |
+| Metric (`RoCEv2 TP2`) | `m5` | `m9.1-dflash2` | `m10.1-vtd` | `m12` | **`m13` (Stock NVFP4)** |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Constrained JSON C1** (`tok/s`) | 24.80 | 74.27 | 76.59 | 76.9–81.1 | **`86.27`** (`#1`, `100%` strict) |
 | **Code 1k / 8k C4 Aggregate** (`tok/s`) | 73.1 / 54.7 | 76.9 / 52.8 | 77.2 / 79.9 | 86.2 / 85.9 | **`74.8 / 80.8`** (`87.9` benchy 4K C4) |
@@ -95,7 +95,7 @@ Full raw tables (including all 16 `tool-eval-bench` categories, `llama-benchy` g
 
 ### Hardware & Model Compatibility
 
-> **Qualification Note:** All Hyperflare `GLM-5.3-Flash` TP2 runs on 2× GB10 are explicitly labeled **TP2 unqualified** (custom dual-Spark production tuning beyond upstream's baseline matrix).
+> **Environment Note:** Community-validated Hyperflare `GLM-5.3-Flash` TP2 runs on 2× GB10 SM121 over dual-rail RoCEv2 (upstream targets TP4).
 
 - **Nodes & Interconnect:** 2× NVIDIA DGX Spark / ASUS Ascent GX10 (GB10 SM121, 128 GiB unified RAM / 273 GB/s per node = 546 GB/s aggregate) over dual-rail 200GbE ConnectX-7 RoCEv2 (native per-HCA GID auto-discovery).
 - **Model:** Official stock [`nvidia/GLM-5.3-Flash-FP4-Local`](https://huggingface.co/nvidia/GLM-5.3-Flash-FP4-Local) (**100% unmodified 4-bit NVFP4**; drop-in compatible with any GLM-5.3-Flash NVFP4 fine-tune).

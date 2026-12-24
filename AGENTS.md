@@ -6,7 +6,7 @@ This repository documents and packages our production **`hyperflare-m13`** servi
 
 - **Primary Model:** Official stock `nvidia/GLM-5.3-Flash-FP4-Local` (100% unmodified 4-bit NVFP4; drop-in compatible with any GLM-5.3-Flash NVFP4 fine-tune).
 - **Active Release:** **`hyperflare-m13`** (supersedes `m12`, `m10.1-vtd`, `m9.1-dflash2`, `m7rt`, and `m5`).
-- **Qualification Label (REQUIRED):** Always label 2× GB10 GLM-5.3 TP2 benchmarks and configs **`TP2 unqualified`** (upstream targets TP4).
+- **Target Platform Note:** 2× GB10 GLM-5.3 over dual-rail RoCEv2 TP2 is a community-validated setup (upstream targets TP4). Only add upstream's `unqualified` tag inside upstream Hyperflare PRs if reviewers expect it.
 - **Zero External Comparisons:** Keep this repo standalone. Do not add comparative tables, claims, or references to other users’ recipes, engines, or quantization labs.
 
 ## Core Architecture (`hyperflare-m13`)

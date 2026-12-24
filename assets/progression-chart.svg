@@ -4,7 +4,7 @@
   <!-- Left Card: Decode & Structured JSON Progression -->
   <rect x="24" y="24" width="576" height="472" rx="14" fill="#111927" stroke="#223047" stroke-width="1.2"/>
   <text x="44" y="54" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif" font-size="18" font-weight="800">Decode &amp; Structured JSON Progression (tok/s)</text>
-  <text x="44" y="75" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif" font-size="12.5">2x DGX Spark (TP2 unqualified) · unmodified 4-bit NVFP4 · higher is better</text>
+  <text x="44" y="75" fill="#94a3b8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif" font-size="12.5">2x DGX Spark (RoCEv2 TP2) · unmodified 4-bit NVFP4 · higher is better</text>
 
   <!-- Legend -->
   <rect x="70" y="96" width="12" height="12" rx="3" fill="#10b981"/>

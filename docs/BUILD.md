@@ -2,7 +2,7 @@
 
 This guide walks through reproducing the **`hyperflare-m10.1-vtd`** stack on a **2× NVIDIA DGX Spark / ASUS Ascent GX10 (GB10 SM121)** cluster connected over dual-rail 200GbE ConnectX-7 RoCEv2.
 
-> **Qualification Note:** Hyperflare `GLM-5.3-Flash` TP2 runs on 2× GB10 are **TP2 unqualified**. All measurements in this repository come from verified production and isolated-window runs on dual GB10 hardware.
+> **Environment Note:** Community-validated Hyperflare `GLM-5.3-Flash` TP2 runs on 2× GB10 SM121 over dual-rail RoCEv2 (upstream targets TP4). All measurements come from verified production and isolated-window runs on dual GB10 hardware.
 
 ---
 
